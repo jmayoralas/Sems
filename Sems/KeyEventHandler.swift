@@ -15,7 +15,7 @@ class KeyEventHandler {
         
         let char: Character
         
-        if let index = number_key_codes.index(of: event.keyCode) {
+        if let index = number_key_codes.firstIndex(of: event.keyCode) {
             char = Character(String(index))
         } else {
             switch event.keyCode {
