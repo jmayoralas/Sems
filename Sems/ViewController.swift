@@ -255,6 +255,9 @@ class ViewController: NSViewController, VirtualMachineStatus {
                 
                 let application = NSApplication.shared
                 let modalResult = application.runModal(for: tapeBlockSelectorWindow)
+                // runModal(for:) does not order out the window when the modal session stops,
+                // so close it explicitly or it stays visible after Choose/Cancel.
+                tapeBlockSelectorWindow.close()
                 
                 self.view.window!.makeMain()
                 self.view.window!.makeKey()
