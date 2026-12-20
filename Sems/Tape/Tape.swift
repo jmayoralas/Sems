@@ -32,6 +32,8 @@ final class Tape {
     
     private var tCycle: Int = 0
 
+    private var pauseEdgeEmitted = false
+
     private var tapeBlockToSend: TapeBlock!
     private var indexTapeBlockPart: Int = 0
     private var indexByteToSend: Int = 0
@@ -115,6 +117,7 @@ final class Tape {
         self.isPlaying = true
         self.status = .sendingData
         self.tCycle = 0
+        self.pauseEdgeEmitted = false
         
         self.lastLevel = .off
         self.ula.setTapeLevel(value: self.lastLevel.rawValue)
@@ -123,6 +126,7 @@ final class Tape {
     func stop() {
         self.lastLevel = .off
         self.ula.setTapeLevel(value: self.lastLevel.rawValue)
+        self.pauseEdgeEmitted = false
         self.isPlaying = false
     }
     
@@ -139,14 +143,14 @@ final class Tape {
             self.sendPulses()
             
         case .pause:
-            self.pause(tCycle: tCycle)
+            self.pause()
             
         case .sendingData:
             self.sendData()
         }
     }
     
-    private func pause(tCycle: Int) {
+    private func pause() {
         guard let pauseValue = self.tapeBlockToSend.pauseAfterBlock else {
             self.status = .sendingData
             return
@@ -157,7 +161,10 @@ final class Tape {
             return
         }
         
-        if self.tCycle - tCycle == 0 {
+        // Emit a single transition when entering the pause to close the last pulse;
+        // otherwise the tape level must stay silent until the pause finishes.
+        if !self.pauseEdgeEmitted {
+            self.pauseEdgeEmitted = true
             self.lastLevel = self.lastLevel == .off ? .on : .off
             self.ula.setTapeLevel(value: self.lastLevel.rawValue)
         }
@@ -170,6 +177,7 @@ final class Tape {
         if self.tCycle >= pauseValue * kTStatesPerMilliSecond {
             self.status = .sendingData
             self.tCycle = 0
+            self.pauseEdgeEmitted = false
         }
     }
     
@@ -181,6 +189,7 @@ final class Tape {
                 if self.tapeBlockToSend.pauseAfterBlock == 0 {
                     self.stop()
                 } else {
+                    self.pauseEdgeEmitted = false
                     self.status = .pause
                 }
             } else {
@@ -202,6 +211,7 @@ final class Tape {
         case .Data:
             self.sendDataBlock()
         case .Info:
+            self.pauseEdgeEmitted = false
             self.status = .pause
         }
     }
@@ -213,6 +223,7 @@ final class Tape {
         if self.indexTapeBlockPart < self.tapeBlockToSend.parts.count {
             self.sendTapeBlockPart()
         } else {
+            self.pauseEdgeEmitted = false
             self.status = .pause
         }
     }
