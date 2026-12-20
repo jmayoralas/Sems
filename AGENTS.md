@@ -12,8 +12,7 @@ Guía para agentes de código que trabajen en este repositorio. Léela completa 
 - `/Users/jluis/agent/Sems` = raíz git del repo **Sems**.
 - `Sems/JMZeta80/` = repo git **independiente** anidado, ignorado por el `.gitignore` de Sems (decisión del usuario). Se edita y se commitea por separado.
 - `HANDOFF.md` también ignorado (notas de sesión, no del proyecto).
-- Ramas de trabajo: `migration/swift-5` en **ambos** repos (sobre `master`/`develop` intactos).
-  - Sems @ `eb09dd8` · JMZeta80 @ `b2968be` (estado 2026-12-20).
+- Ambos repos trabajan directamente sobre `develop` (`master` intacto). No crear ramas salvo que el usuario lo pida expresamente.
 - **Nada pusheado.** Ver regla de flujo más abajo.
 
 ## Toolchain
@@ -43,7 +42,7 @@ Criterio de "verificado" tras cualquier cambio: `swift test` 122/122 verdes **y*
 1. **Revisar la memoria Engram lo primero**, antes de empezar o retomar cualquier trabajo (`mem_context` y, si hace falta, `mem_search`), para recuperar referencias de trabajos anteriores. Todo va bajo el proyecto **'sems'** (`expected_project: "sems"`). La observación canónica es **#17** (topic `project/sems-emulator-retoma`); actualizar con `mem_update` por ID, no duplicar.
 2. **Conversar en español**; código, rutas y comandos se citan tal cual.
 3. **Ir despacio: PREGUNTAR (question tool) antes de acometer cada tarea.** No asumir.
-4. **Nada de `git push` sin permiso explícito.** Los commits locales y los merges con `--no-ff` a `develop` son el patrón establecido. Los cambios de versión van en su propio commit (`Bumps version to X.Y.Z`) cuando así se pida.
+4. **Nada de `git push` sin permiso explícito.** Los commits locales van directamente a `develop` (en Sems y en JMZeta80), sin crear rama salvo que el usuario lo pida. Los merges con `--no-ff` a `develop` se mantienen cuando sí se trabaja en una rama. Los cambios de versión van en su propio commit (`Bumps version to X.Y.Z`) cuando así se pida.
 
 ## Herramienta de depuración headless (`Tools/HeadlessHarness`)
 
