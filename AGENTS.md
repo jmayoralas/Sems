@@ -40,10 +40,34 @@ Criterio de "verificado" tras cualquier cambio: `swift test` 122/122 verdes **y*
 
 ## Flujo de trabajo obligatorio (impuesto por el usuario)
 
-1. **Conversar en español**; código, rutas y comandos se citan tal cual.
-2. **Ir despacio: PREGUNTAR (question tool) antes de acometer cada tarea.** No asumir.
-3. **Nada de `git push` sin permiso explícito.** Los commits locales en `migration/swift-5` son el patrón establecido.
-4. Memoria Engram: todo bajo el proyecto **'sems'** (`expected_project: "sems"`). La observación canónica es **#17** (topic `project/sems-emulator-retoma`); actualizar con `mem_update` por ID, no duplicar.
+1. **Revisar la memoria Engram lo primero**, antes de empezar o retomar cualquier trabajo (`mem_context` y, si hace falta, `mem_search`), para recuperar referencias de trabajos anteriores. Todo va bajo el proyecto **'sems'** (`expected_project: "sems"`). La observación canónica es **#17** (topic `project/sems-emulator-retoma`); actualizar con `mem_update` por ID, no duplicar.
+2. **Conversar en español**; código, rutas y comandos se citan tal cual.
+3. **Ir despacio: PREGUNTAR (question tool) antes de acometer cada tarea.** No asumir.
+4. **Nada de `git push` sin permiso explícito.** Los commits locales y los merges con `--no-ff` a `develop` son el patrón establecido. Los cambios de versión van en su propio commit (`Bumps version to X.Y.Z`) cuando así se pida.
+
+## Herramienta de depuración headless (`Tools/HeadlessHarness`)
+
+Arnés sin UI para reproducir y depurar fallos de CPU/cinta/timings con `vm.step()` controlado. Requiere el repo anidado `JMZeta80` y `python3`; no modifica las fuentes de producción (copia a `.build/src` y aplica instrumentación temporal con `patch_sources.py`).
+
+```bash
+# Compilar (harness + disasm + librerías en Tools/HeadlessHarness/.build/)
+Tools/HeadlessHarness/build.sh
+
+# Ejecutar un .tap: genera traza (.txt) y volcado de memoria (.txt.mem)
+Tools/HeadlessHarness/run.sh <tap> [outputTrace] [maxFrames] [ringCapacity]
+# Ejemplo:
+Tools/HeadlessHarness/run.sh \
+  /Users/jluis/Desktop/Timing_Tests-48k_v1.0.tap \
+  /tmp/timing-trace.txt 6500 131072
+
+# Desensamblar una zona del volcado de memoria
+Tools/HeadlessHarness/disasm.sh <mem-file> <startHex> [endHex]
+```
+
+- Por defecto: salida `Tools/HeadlessHarness/.build/trace.txt`, `maxFrames=5000`, `ringCapacity=131072`; `.build/` está ignorado por git.
+- La traza incluye buffer circular de instrucciones, registros/T-states/estado de interrupción, eventos de cinta (`tape.readBlock`, `tape.blockDone`, pausas), pantalla en texto y parada al llegar a `PC=0x0000` o al terminar la cinta.
+- Tras cambiar fuentes del emulador o del arnés, recompilar con `build.sh` o `run.sh --rebuild ...`. Si `patch_sources.py` no encuentra un anclaje, falla explícitamente: actualizar el parche.
+- Documentación completa en `Tools/HeadlessHarness/README.md`.
 
 ## Notas de arquitectura
 
@@ -74,5 +98,6 @@ Criterio de "verificado" tras cualquier cambio: `swift test` 122/122 verdes **y*
 
 - Tareas 1-4 de la migración **completadas y verificadas** (SwiftPM, wiring Xcode, warnings, layout git). Smoke test del usuario OK: Green Beret sin flicker, Aqua Plane alineado.
 - Auditoría de timings (tarea 6) **cerrada**: el modelo es fiel al hardware documentado; único fix aplicado: ED 4E/6E → `im 0` (`57ac026`) + comentario `DataBus` 4→3 (`b2968be`).
-- Arnés de medición de timings: vivió en el directorio temp de OpenCode (`sems-setup/harness`); puede haber sido purgado. Referencias (WOS 48K, grauw) también estaban en temp — se redescargan de `worldofspectrum.org/faq/reference/48kreference.htm` y `map.grauw.nl/resources/z80instr.php`.
+- Arnés de depuración headless: **persistente en el repo** en `Tools/HeadlessHarness/` (ver sección propia). Sustituye al antiguo arnés temporal `sems-setup/harness`. Referencias de timings (WOS 48K, grauw) siguen en temp y se redescargan de `worldofspectrum.org/faq/reference/48kreference.htm` y `map.grauw.nl/resources/z80instr.php`.
+- Corregido el reinicio al cargar `Timing_Tests-48k_v1.0.tap`: `Tape.pause` alternaba el nivel de cinta en cada instrucción durante la pausa; ahora emite una sola transición (`pauseEdgeEmitted`). Versión en `Sems/Info.plist`: `2.3.1` (build `0`).
 - Pendientes sin decisión del usuario: copiar `Sems.app` a `/Applications` (oferta), y push (requiere permiso explícito).
