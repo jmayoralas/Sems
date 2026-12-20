@@ -385,11 +385,14 @@ final class VmScreen: NSObject {
     }
     
     private func fillFloatingDataTable() {
-        var address: UInt16 = 0x4000
-        
         for line in 0...191 {
+            // Spectrum bitmap lines are interleaved, not linear: use the same
+            // display-order address layout as getXYForAddress/getMemoryAddress.
+            let third = (line & 0xC0) << 5
+            let pixelRow = (line & 0x07) << 8
+            let charRow = (line & 0x38) << 2
+            let address = UInt16(0x4000 | third | pixelRow | charRow)
             fillFloatingData(line: line, fromAddress: address)
-            address += 32
         }
     }
 
