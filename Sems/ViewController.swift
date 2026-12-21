@@ -14,7 +14,11 @@ private let kColorSpace = CGColorSpaceCreateDeviceRGB()
 private let kInstantLoadEnabled = "(Instant load enabled)"
 private let kInstantLoadDisabled = "(Instant load disabled)"
 
-class ViewController: NSViewController, VirtualMachineStatus {
+class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidation {
+    private static let minZoomFactor = 1
+    private static let maxZoomFactor = 4
+    private var zoomFactor = 2
+
     private let open_dialog = NSOpenPanel()
     
     @IBOutlet weak var screenView: NSImageView!
@@ -44,7 +48,12 @@ class ViewController: NSViewController, VirtualMachineStatus {
     func setup() {
         self.setupOpenDialog()
         self.screenView.imageScaling = .scaleProportionallyUpOrDown
+        // Let the image view shrink with the window instead of keeping the
+        // intrinsic size of the previous image as a minimum.
+        self.screenView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.screenView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         self.screen = VmScreen(zoomFactor: 2)
+        self.zoomFactor = self.screen.zoomFactor
         
         configureVM()
         
@@ -125,10 +134,11 @@ class ViewController: NSViewController, VirtualMachineStatus {
     
     // MARK: Screen handling
     func Z80VMScreenRefresh() {
+        let snapshot = self.screen.snapshot()
         let image = imageFromARGB32Bitmap(
-            pixels: self.screen.buffer,
-            width: self.screen!.width,
-            height: self.screen!.height
+            pixels: snapshot.buffer,
+            width: snapshot.width,
+            height: snapshot.height
         )
         
         DispatchQueue.main.async { [unowned self] in
@@ -136,6 +146,49 @@ class ViewController: NSViewController, VirtualMachineStatus {
         }
     }
     
+    // MARK: Zoom handling
+    @IBAction func changeZoomFactor(_ sender: NSMenuItem) {
+        setZoomFactor(sender.tag)
+    }
+
+    @IBAction func cycleZoom(_ sender: AnyObject) {
+        let nextZoomFactor = zoomFactor < ViewController.maxZoomFactor
+            ? zoomFactor + 1
+            : ViewController.minZoomFactor
+        setZoomFactor(nextZoomFactor)
+    }
+
+    private func setZoomFactor(_ newZoomFactor: Int) {
+        guard ViewController.minZoomFactor...ViewController.maxZoomFactor ~= newZoomFactor,
+              zoomFactor != newZoomFactor,
+              let vm = vm else {
+            return
+        }
+
+        zoomFactor = newZoomFactor
+        vm.setZoomFactor(newZoomFactor)
+        resizeWindowForCurrentZoom()
+    }
+
+    private func resizeWindowForCurrentZoom() {
+        guard let window = view.window else {
+            return
+        }
+
+        let width = kBaseWidth * zoomFactor
+        let height = width * 3 / 4
+        window.setContentSize(NSSize(width: width, height: height))
+        window.center()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(changeZoomFactor(_:)) {
+            menuItem.state = menuItem.tag == zoomFactor ? .on : .off
+        }
+
+        return true
+    }
+
     func imageFromARGB32Bitmap(pixels:[PixelData], width:Int, height:Int) -> NSImage {
         let bitsPerComponent = 8
         let bitsPerPixel = 32

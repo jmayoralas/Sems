@@ -64,8 +64,7 @@ final class Ula: InternalUlaOperationDelegate {
         if clock.frameTCycles < LAST_ULA_INTERRUPT_TSTATE {
             int_req = true
             
-            if screen.changed {
-                screen.updateScreenBuffer()
+            if screen.updateScreenBufferIfNeeded() {
                 screen_updated = true
             }
         }

@@ -64,16 +64,19 @@ struct Coord {
 final class VmScreen: NSObject {
     var flashState: Bool = false
     
-    public var width: Int
-    public var height: Int
+    public private(set) var width: Int
+    public private(set) var height: Int
     
-    public var buffer: [PixelData]
+    public private(set) var buffer: [PixelData]
     
-    var changed: Bool = false
+    private var changed: Bool = false
     
     var memory: ULAMemory!
-    private var zoomFactor: Int
+    private(set) var zoomFactor: Int
     
+    // All mutable state below is owned by the emulation thread. Zoom changes
+    // requested from the UI are applied through VirtualMachine.setZoomFactor
+    // on that thread, so the hot screen path does not need locking.
     private var lastTCycle: Int = 0
     private var memoryScreen: Ram
     private var addressUpdated: [UInt16] = []
@@ -103,19 +106,27 @@ final class VmScreen: NSObject {
     final func setZoomFactor(zoomFactor: Int) {
         if self.zoomFactor != zoomFactor {
             self.zoomFactor = zoomFactor
-            
+
             width = kBaseWidth * zoomFactor
             height = width * 3 / 4
-            
+
             buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+
+            // Force a full redraw of the cached screen contents on the next refresh.
+            addressUpdated = Array(UInt16(0x4000)...UInt16(0x5AFF))
+            changed = true
         }
     }
     
+    final func snapshot() -> (buffer: [PixelData], width: Int, height: Int) {
+        return (buffer, width, height)
+    }
+
     final func step(tCycle: Int) {
         for i in self.lastTCycle...tCycle {
             processTCycle(tCycle: i)
         }
-        
+
         self.lastTCycle = tCycle + 1
         self.lastTCycle = (self.lastTCycle > FRAME_TSTATES ? self.lastTCycle - FRAME_TSTATES : self.lastTCycle)
     }
@@ -124,7 +135,7 @@ final class VmScreen: NSObject {
         for i in 0..<0x300 {
             addressUpdated.append(0x5800 + UInt16(i))
         }
-        
+
         changed = true
     }
     
@@ -134,9 +145,14 @@ final class VmScreen: NSObject {
         changed = true
     }
     
-    final func updateScreenBuffer() {
+    final func updateScreenBufferIfNeeded() -> Bool {
+        guard changed else {
+            return false
+        }
+
         updateBitmap()
         changed = false
+        return true
     }
     
     private func updateScreenBufferAt(_ address: UInt16) {

@@ -114,6 +114,50 @@
                                     </items>
                                 </menu>
                             </menuItem>
+                            <menuItem title="Window" id="wIn-01-mnu">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Window" id="wIn-02-sub">
+                                    <items>
+                                        <menuItem title="Zoom Factor" id="zOm-01-itm">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <menu key="submenu" title="Zoom Factor" id="zOm-02-sub">
+                                                <items>
+                                                    <menuItem title="x1" tag="1" id="zX1-01-itm">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="changeZoomFactor:" target="Ady-hI-5gd" id="zC1-01-act"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="x2" tag="2" id="zX2-01-itm">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="changeZoomFactor:" target="Ady-hI-5gd" id="zC2-01-act"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="x3" tag="3" id="zX3-01-itm">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="changeZoomFactor:" target="Ady-hI-5gd" id="zC3-01-act"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="x4" tag="4" id="zX4-01-itm">
+                                                        <modifierMask key="keyEquivalentModifierMask"/>
+                                                        <connections>
+                                                            <action selector="changeZoomFactor:" target="Ady-hI-5gd" id="zC4-01-act"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                </items>
+                                            </menu>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="zSp-01-sep"/>
+                                        <menuItem title="Cycle Zoom" keyEquivalent="z" id="zCy-01-itm">
+                                            <connections>
+                                                <action selector="cycleZoom:" target="Ady-hI-5gd" id="zCc-01-act"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                         </items>
                     </menu>
                     <connections>
