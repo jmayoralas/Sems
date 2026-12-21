@@ -64,15 +64,16 @@ struct Coord {
 final class VmScreen: NSObject {
     var flashState: Bool = false
     
-    public var width: Int
-    public var height: Int
+    public private(set) var width: Int
+    public private(set) var height: Int
     
-    public var buffer: [PixelData]
+    public private(set) var buffer: [PixelData]
     
-    var changed: Bool = false
+    private var changed: Bool = false
     
     var memory: ULAMemory!
-    private var zoomFactor: Int
+    private(set) var zoomFactor: Int
+    private let stateLock = NSLock()
     
     private var lastTCycle: Int = 0
     private var memoryScreen: Ram
@@ -101,42 +102,67 @@ final class VmScreen: NSObject {
     }
     
     final func setZoomFactor(zoomFactor: Int) {
-        if self.zoomFactor != zoomFactor {
-            self.zoomFactor = zoomFactor
-            
-            width = kBaseWidth * zoomFactor
-            height = width * 3 / 4
-            
-            buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+        stateLock.withLock {
+            if self.zoomFactor != zoomFactor {
+                self.zoomFactor = zoomFactor
+
+                width = kBaseWidth * zoomFactor
+                height = width * 3 / 4
+
+                buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+
+                // Force a full redraw of the cached screen contents on the next refresh.
+                addressUpdated = Array(UInt16(0x4000)...UInt16(0x5AFF))
+                changed = true
+            }
         }
     }
     
-    final func step(tCycle: Int) {
-        for i in self.lastTCycle...tCycle {
-            processTCycle(tCycle: i)
+    final func snapshot() -> (buffer: [PixelData], width: Int, height: Int) {
+        return stateLock.withLock {
+            (buffer, width, height)
         }
-        
-        self.lastTCycle = tCycle + 1
-        self.lastTCycle = (self.lastTCycle > FRAME_TSTATES ? self.lastTCycle - FRAME_TSTATES : self.lastTCycle)
+    }
+
+    final func step(tCycle: Int) {
+        stateLock.withLock {
+            for i in self.lastTCycle...tCycle {
+                processTCycle(tCycle: i)
+            }
+
+            self.lastTCycle = tCycle + 1
+            self.lastTCycle = (self.lastTCycle > FRAME_TSTATES ? self.lastTCycle - FRAME_TSTATES : self.lastTCycle)
+        }
     }
     
     final func updateFlashing() {
-        for i in 0..<0x300 {
-            addressUpdated.append(0x5800 + UInt16(i))
+        stateLock.withLock {
+            for i in 0..<0x300 {
+                addressUpdated.append(0x5800 + UInt16(i))
+            }
+
+            changed = true
         }
-        
-        changed = true
     }
     
     final func setBorderData(borderData: BorderData) {
-        previousBorderColor = currentBorderData.color
-        currentBorderData = borderData
-        changed = true
+        stateLock.withLock {
+            previousBorderColor = currentBorderData.color
+            currentBorderData = borderData
+            changed = true
+        }
     }
     
-    final func updateScreenBuffer() {
-        updateBitmap()
-        changed = false
+    final func updateScreenBufferIfNeeded() -> Bool {
+        return stateLock.withLock {
+            guard changed else {
+                return false
+            }
+
+            updateBitmap()
+            changed = false
+            return true
+        }
     }
     
     private func updateScreenBufferAt(_ address: UInt16) {

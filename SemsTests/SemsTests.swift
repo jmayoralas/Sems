@@ -62,6 +62,25 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(clock.frameTCycles, 14112)
     }
     
+    func testZoomFactor() {
+        XCTAssertEqual(screen.width, 320)
+        XCTAssertEqual(screen.height, 240)
+
+        screen.setZoomFactor(zoomFactor: 4)
+        XCTAssertEqual(screen.zoomFactor, 4)
+        XCTAssertEqual(screen.width, 1280)
+        XCTAssertEqual(screen.height, 960)
+        XCTAssertEqual(screen.buffer.count, 1280 * 960)
+        XCTAssertTrue(screen.updateScreenBufferIfNeeded())
+        XCTAssertFalse(screen.updateScreenBufferIfNeeded())
+
+        screen.setZoomFactor(zoomFactor: 2)
+        XCTAssertEqual(screen.zoomFactor, 2)
+        XCTAssertEqual(screen.width, 640)
+        XCTAssertEqual(screen.height, 480)
+        XCTAssertEqual(screen.buffer.count, 640 * 480)
+    }
+
     func testDisasmDDCB() {
         let disasm = Disassembler(dataBus: bus)
         cpu.org(0x8000)
