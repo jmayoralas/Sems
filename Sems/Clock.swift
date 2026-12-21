@@ -12,7 +12,6 @@ import JMZeta80
 final class Clock: SystemClock {
     var frameTCycles: Int = 0
     var cycles: Int = 0
-    var contentionTCycles: Int = 0
     
     private var contentionDelayTable = [Int](repeatElement(0, count: 128))
 
@@ -40,18 +39,12 @@ final class Clock: SystemClock {
         
     }
 
-    func sub(cycles: Int) {
-        self.cycles -= cycles
-        self.frameTCycles -= cycles
-    }
-
     func getCycles() -> Int {
         return self.cycles
     }
 
     func reset() {
         cycles = 0
-        contentionTCycles = 0
     }
     
     func applyContention() {
@@ -106,7 +99,6 @@ final class Clock: SystemClock {
             delay = index < 128 ? contentionDelayTable[index] : 0
         }
 
-        contentionTCycles += delay
         return delay
     }
 }
