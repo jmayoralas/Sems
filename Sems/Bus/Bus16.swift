@@ -94,7 +94,6 @@ class Bus16 : BusBase, AccessibleBus {
         io_components[Int(address & 0x00FF)].write(address, value: value)
     }
     
-
     override func dumpFromAddress(_ fromAddress: Int, count: Int) -> [UInt8] {
         var index_component = (fromAddress & 0xFFFF) / 1024
         var address = fromAddress

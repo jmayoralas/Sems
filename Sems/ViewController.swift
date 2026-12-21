@@ -8,6 +8,7 @@
 
 import Cocoa
 import JMZeta80
+import UniformTypeIdentifiers
 
 private let kColorSpace = CGColorSpaceCreateDeviceRGB()
 private let kInstantLoadEnabled = "(Instant load enabled)"
@@ -55,7 +56,6 @@ class ViewController: NSViewController, VirtualMachineStatus {
     }
     
     private func setupOpenDialog() {
-        open_dialog.showsResizeIndicator = true
         open_dialog.showsHiddenFiles = false
         open_dialog.canChooseDirectories = true
         open_dialog.canCreateDirectories = true
@@ -163,10 +163,17 @@ class ViewController: NSViewController, VirtualMachineStatus {
     }
     
     // MARK: Menu selectors
-    
+    @IBAction func showDebugger(_ sender: AnyObject) {
+        // do some validations here
+        let storyBoard = NSStoryboard(name: "Main", bundle: nil)
+        let debuggerWindowController = storyBoard.instantiateController(withIdentifier: "DebuggerWindowController") as! NSWindowController
+        (debuggerWindowController.contentViewController as! DebuggerViewController).setVM(vm: self.vm)
+        debuggerWindowController.showWindow(sender)
+    }
+
     @IBAction func loadCustomRom(_ sender: AnyObject) {
         open_dialog.title = "Choose ROM file"
-        open_dialog.allowedFileTypes = ["rom", "bin"]
+        open_dialog.allowedContentTypes = ["rom", "bin"].compactMap { UTType(filenameExtension: $0) }
         
         if open_dialog.runModal() == NSApplication.ModalResponse.OK {
             if let result = open_dialog.url {
@@ -178,7 +185,7 @@ class ViewController: NSViewController, VirtualMachineStatus {
     
     @IBAction func openTape(_ sender: AnyObject) {
         open_dialog.title = "Choose a file"
-        open_dialog.allowedFileTypes = ["tap", "tzx"]
+        open_dialog.allowedContentTypes = ["tap", "tzx"].compactMap { UTType(filenameExtension: $0) }
         
         if open_dialog.runModal() == NSApplication.ModalResponse.OK {
             if let result = open_dialog.url {
@@ -248,6 +255,9 @@ class ViewController: NSViewController, VirtualMachineStatus {
                 
                 let application = NSApplication.shared
                 let modalResult = application.runModal(for: tapeBlockSelectorWindow)
+                // runModal(for:) does not order out the window when the modal session stops,
+                // so close it explicitly or it stays visible after Choose/Cancel.
+                tapeBlockSelectorWindow.close()
                 
                 self.view.window!.makeMain()
                 self.view.window!.makeKey()

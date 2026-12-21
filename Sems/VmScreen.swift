@@ -56,7 +56,12 @@ struct BorderData {
     var tCycle: Int
 }
 
-@objc final public class VmScreen: NSObject {
+struct Coord {
+    var x: Int
+    var y: Int
+}
+
+final class VmScreen: NSObject {
     var flashState: Bool = false
     
     public var width: Int
@@ -74,7 +79,9 @@ struct BorderData {
     private var addressUpdated: [UInt16] = []
     private var currentBorderData: BorderData
     private var previousBorderColor: PixelData = kWhiteColor
-    private var floatDataTable: [UInt16?] = Array(repeating: nil, count: 224 * 192)
+    private var floatDataTable: [UInt16?] = Array(repeating: nil, count: SCANLINE_TSTATES * SCANLINES_BITMAP)
+    private var borderCoord: [Coord?] = Array(repeating: nil, count: FRAME_TSTATES + 100)
+    private var tstatesAddress: [UInt16?] = Array(repeating: nil, count: FRAME_TSTATES + 100)
     
     public init(zoomFactor: Int) {
         self.zoomFactor = zoomFactor
@@ -90,6 +97,7 @@ struct BorderData {
         super.init()
         
         fillFloatingDataTable()
+        fillTStatesTables()
     }
     
     final func setZoomFactor(zoomFactor: Int) {
@@ -157,7 +165,7 @@ struct BorderData {
         fillEightBitLineAt(coord: coord, value: value, attribute: attribute)
     }
 
-    private func fillEightBitLineAt(coord: (x: Int, y: Int), value: UInt8, attribute: Attribute) {
+    private func fillEightBitLineAt(coord: Coord, value: UInt8, attribute: Attribute) {
         let inkColor: PixelData!
         let paperColor: PixelData!
         
@@ -169,11 +177,11 @@ struct BorderData {
             paperColor = attribute.paperColor
         }
         
-        let bitmapCoord = (x: coord.x * 8 + 32, y: coord.y + 24)
+        let bitmapCoord = Coord(x: coord.x * 8 + 32, y: coord.y + 24)
         var bit = 0
         
         for i in (0...7).reversed() {
-            let index = getBufferIndex(bitmapCoord.x + bit, bitmapCoord.y)
+            let index = getBufferIndex(Coord(x: bitmapCoord.x + bit, y: bitmapCoord.y))
             let pixelData: PixelData = ((Int(value) & 1 << i) > 0) ? inkColor : paperColor
             
             setBuffer(atIndex: index, withPixelData: pixelData)
@@ -195,21 +203,19 @@ struct BorderData {
         line_address_corrected |= (line_address & 0x1F)
         
         for i in 0...7 {
-            let coord_i = (coord.x, coord.y + i)
+            let coord_i = Coord(x: coord.x, y: coord.y + i)
             fillEightBitLineAt(coord: coord_i, value: memoryScreen.read(line_address_corrected + UInt16(i * 0x100)), attribute: attribute)
         }
     }
 
-    private func getBufferIndex(_ x: Int, _ y: Int) -> Int {
-        return y * zoomFactor * width + x * zoomFactor
+    private func getBufferIndex(_ coord: Coord) -> Int {
+        return coord.y * zoomFactor * width + coord.x * zoomFactor
     }
     
     private func setBuffer(atIndex index: Int, withPixelData pixelData: PixelData) {
         for i in 0 ..< zoomFactor {
             for j in 0 ..< zoomFactor {
-                if buffer[index + i + j * width] != pixelData {
-                    buffer[index + i + j * width] = pixelData
-                }
+                buffer[index + i + j * width] = pixelData
             }
         }
     }
@@ -234,18 +240,18 @@ struct BorderData {
             return nil
         }
         
-        let line = (tCycle / 224 - 64)
+        let line = (tCycle / SCANLINE_TSTATES - SCANLINES_UPPER_BORDER)
         
-        guard 0 <= line && line <= 191 else {
+        guard 0 <= line && line < SCANLINES_BITMAP else {
             return nil
         }
         
-        let lineTCycleBase = 14336 + (224 * line)
-        let lineBaseAddress = 16384 + 32 * line
+        let lineTCycleBase = FIRST_BITMAP_BYTE_TSTATE + (SCANLINE_TSTATES * line)
+        let lineBaseAddress = SCREEN_START_ADDRESS + SCREEN_CHAR_WIDTH * line
         
         let offset = (tCycle - lineTCycleBase) / 4
         
-        guard 0 <= offset && offset <= 31 else {
+        guard 0 <= offset && offset < SCREEN_CHAR_WIDTH else {
             return nil
         }
         
@@ -261,11 +267,11 @@ struct BorderData {
     }
 
     private func processTCycle(tCycle: Int) {
-        if let coord = getBorderXY(tCycle: tCycle) {
+        if let coord = borderCoord[tCycle] {
             updateBorderData(coord: coord, tCycle: tCycle)
         }
         
-        guard let address = self.getMemoryAddress(tCycle: tCycle) else {
+        guard let address = tstatesAddress[tCycle] else {
             return
         }
 
@@ -278,12 +284,12 @@ struct BorderData {
         saveByteIntoBuffer(address: attributeAddress, byte: newAttribute)
     }
     
-    private func updateBorderData(coord: (x: Int, y: Int), tCycle: Int) {
+    private func updateBorderData(coord: Coord, tCycle: Int) {
         let colorToSet = tCycle < currentBorderData.tCycle ? previousBorderColor : currentBorderData.color
         
-        if buffer[getBufferIndex(coord.x, coord.y)] != colorToSet {
+        if buffer[getBufferIndex(coord)] != colorToSet {
             for i in 0...7 {
-                setBuffer(atIndex: getBufferIndex(coord.x + i, coord.y), withPixelData: colorToSet)
+                setBuffer(atIndex: getBufferIndex(Coord(x: coord.x + i, y: coord.y)), withPixelData: colorToSet)
             }
         }
         
@@ -305,7 +311,7 @@ struct BorderData {
         changed = true
     }
     
-    private func getXYForAddress(_ address: UInt16) -> (x: Int, y: Int)? {
+    private func getXYForAddress(_ address: UInt16) -> Coord? {
         let local_address = address & 0x3FFF
 
         guard local_address < 0x1800 else {
@@ -317,10 +323,10 @@ struct BorderData {
         y |= (local_address.low & 0b11100000) >> 2
         y |= local_address.high & 0b00000111
         
-        return (Int(x),Int(y))
+        return Coord(x: Int(x),y: Int(y))
     }
     
-    private func getBorderXY(tCycle: Int) -> (x:Int, y:Int)? {
+    private func getBorderXY(tCycle: Int) -> Coord? {
         guard tCycle >= FIRST_VISIBLE_SCANLINE * SCANLINE_TSTATES - 24 else {
             return nil
         }
@@ -345,7 +351,7 @@ struct BorderData {
             return nil
         }
         
-        return (res_x, res_y)
+        return Coord(x: res_x, y: res_y)
     }
 
     private func updateBitmap() {
@@ -371,12 +377,22 @@ struct BorderData {
         }
     }
     
+    private func fillTStatesTables() {
+        for i in 0 ... FRAME_TSTATES {
+            borderCoord[i] = getBorderXY(tCycle: i)
+            tstatesAddress[i] = getMemoryAddress(tCycle: i)
+        }
+    }
+    
     private func fillFloatingDataTable() {
-        var address: UInt16 = 0x4000
-        
         for line in 0...191 {
+            // Spectrum bitmap lines are interleaved, not linear: use the same
+            // display-order address layout as getXYForAddress/getMemoryAddress.
+            let third = (line & 0xC0) << 5
+            let pixelRow = (line & 0x07) << 8
+            let charRow = (line & 0x38) << 2
+            let address = UInt16(0x4000 | third | pixelRow | charRow)
             fillFloatingData(line: line, fromAddress: address)
-            address += 32
         }
     }
 
@@ -388,7 +404,7 @@ struct BorderData {
         return floatDataTable[tCycle - 14339]
     }
 
-    func getFloatData(tCycle: Int) -> UInt8 {
+    final func getFloatData(tCycle: Int) -> UInt8 {
         guard let address = getFloatDataAddress(tCycle: tCycle) else {
             return 0xFF
         }

@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 50;
+	objectVersion = 56;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -23,8 +23,6 @@
 		1D1A1F4E2128264600749F80 /* BusBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F452128264600749F80 /* BusBase.swift */; };
 		1D1A1F4F2128264600749F80 /* Bus16.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F462128264600749F80 /* Bus16.swift */; };
 		1D1A1F502128264600749F80 /* BusComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F472128264600749F80 /* BusComponent.swift */; };
-		1D1A1F512128264600749F80 /* GenericIODevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F482128264600749F80 /* GenericIODevice.swift */; };
-		1D1A1F522128264600749F80 /* IoBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F492128264600749F80 /* IoBus.swift */; };
 		1D1A1F532128264600749F80 /* Rom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F4A2128264600749F80 /* Rom.swift */; };
 		1D1A1F542128264600749F80 /* Ram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F4B2128264600749F80 /* Ram.swift */; };
 		1D1A1F552128264600749F80 /* VoidBusComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F4C2128264600749F80 /* VoidBusComponent.swift */; };
@@ -33,8 +31,16 @@
 		1D1A1F5C2128265D00749F80 /* Ula.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F592128265D00749F80 /* Ula.swift */; };
 		1D1A1F5D2128265D00749F80 /* ULAMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1A1F5A2128265D00749F80 /* ULAMemory.swift */; };
 		1D500C5E219DEB4600C32BE9 /* SemsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D500C5D219DEB4600C32BE9 /* SemsTests.swift */; };
-		1D8A8258218CAA4400C648AE /* JMZeta80.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D8A8257218CAA4400C648AE /* JMZeta80.framework */; };
-		1D8A8259218CAA4400C648AE /* JMZeta80.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 1D8A8257218CAA4400C648AE /* JMZeta80.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		1D5CAA40212B08FA002DB452 /* DebuggerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5CAA3F212B08FA002DB452 /* DebuggerViewController.swift */; };
+		1D630741212C5E9B0013D41F /* Disassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630740212C5E9B0013D41F /* Disassembler.swift */; };
+		1D630747212C60450013D41F /* Disassembler_opcodes_cb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630742212C60450013D41F /* Disassembler_opcodes_cb.swift */; };
+		1D630748212C60450013D41F /* Disassembler_opcodes_ed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630743212C60450013D41F /* Disassembler_opcodes_ed.swift */; };
+		1D630749212C60450013D41F /* Disassembler_opcodes_xxcb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630744212C60450013D41F /* Disassembler_opcodes_xxcb.swift */; };
+		1D63074A212C60450013D41F /* Disassembler_opcodes_xx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630745212C60450013D41F /* Disassembler_opcodes_xx.swift */; };
+		1D63074B212C60450013D41F /* Disassembler_opcodes_none.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D630746212C60450013D41F /* Disassembler_opcodes_none.swift */; };
+		1D6DCFC32131B1A3000D9DF1 /* Instruction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6DCFC22131B1A3000D9DF1 /* Instruction.swift */; };
+		1DFACADE2F00000000000003 /* JMZeta80 in Frameworks */ = {isa = PBXBuildFile; productRef = 1DFACADE2F00000000000002 /* JMZeta80 */; };
+		1DFACADE2F00000000000004 /* JMZeta80 in Frameworks */ = {isa = PBXBuildFile; productRef = 1DFACADE2F00000000000005 /* JMZeta80 */; };
 		1D8A825D218CAD0D00C648AE /* Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D8A825C218CAD0D00C648AE /* Extensions.swift */; };
 		1D9723BB2158206000C0781E /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 1D9723BA2158206000C0781E /* Main.storyboard */; };
 		1DC220CD21D3A3EF00CEDD28 /* Timings48k.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */; };
@@ -49,20 +55,6 @@
 			remoteInfo = Sems;
 		};
 /* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		1D8A8254218CA9FE00C648AE /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				1D8A8259218CAA4400C648AE /* JMZeta80.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		1D1A1F05212823C900749F80 /* Sems.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sems.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -84,8 +76,6 @@
 		1D1A1F452128264600749F80 /* BusBase.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BusBase.swift; sourceTree = "<group>"; };
 		1D1A1F462128264600749F80 /* Bus16.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Bus16.swift; sourceTree = "<group>"; };
 		1D1A1F472128264600749F80 /* BusComponent.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BusComponent.swift; sourceTree = "<group>"; };
-		1D1A1F482128264600749F80 /* GenericIODevice.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GenericIODevice.swift; sourceTree = "<group>"; };
-		1D1A1F492128264600749F80 /* IoBus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = IoBus.swift; sourceTree = "<group>"; };
 		1D1A1F4A2128264600749F80 /* Rom.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Rom.swift; sourceTree = "<group>"; };
 		1D1A1F4B2128264600749F80 /* Ram.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Ram.swift; sourceTree = "<group>"; };
 		1D1A1F4C2128264600749F80 /* VoidBusComponent.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = VoidBusComponent.swift; sourceTree = "<group>"; };
@@ -96,7 +86,14 @@
 		1D500C5B219DEB4600C32BE9 /* SemsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SemsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1D500C5D219DEB4600C32BE9 /* SemsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemsTests.swift; sourceTree = "<group>"; };
 		1D500C5F219DEB4600C32BE9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		1D8A8257218CAA4400C648AE /* JMZeta80.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = JMZeta80.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		1D5CAA3F212B08FA002DB452 /* DebuggerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebuggerViewController.swift; sourceTree = "<group>"; };
+		1D630740212C5E9B0013D41F /* Disassembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Disassembler.swift; sourceTree = "<group>"; };
+		1D630742212C60450013D41F /* Disassembler_opcodes_cb.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Disassembler_opcodes_cb.swift; sourceTree = "<group>"; };
+		1D630743212C60450013D41F /* Disassembler_opcodes_ed.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Disassembler_opcodes_ed.swift; sourceTree = "<group>"; };
+		1D630744212C60450013D41F /* Disassembler_opcodes_xxcb.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Disassembler_opcodes_xxcb.swift; sourceTree = "<group>"; };
+		1D630745212C60450013D41F /* Disassembler_opcodes_xx.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Disassembler_opcodes_xx.swift; sourceTree = "<group>"; };
+		1D630746212C60450013D41F /* Disassembler_opcodes_none.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Disassembler_opcodes_none.swift; sourceTree = "<group>"; };
+		1D6DCFC22131B1A3000D9DF1 /* Instruction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Instruction.swift; sourceTree = "<group>"; };
 		1D8A825C218CAD0D00C648AE /* Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions.swift; sourceTree = "<group>"; };
 		1D9723BA2158206000C0781E /* Main.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; path = Main.storyboard; sourceTree = "<group>"; };
 		1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timings48k.swift; sourceTree = "<group>"; };
@@ -107,7 +104,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				1D8A8258218CAA4400C648AE /* JMZeta80.framework in Frameworks */,
+				1DFACADE2F00000000000003 /* JMZeta80 in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,6 +112,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1DFACADE2F00000000000004 /* JMZeta80 in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -124,7 +122,6 @@
 		1D1A1EFC212823C900749F80 = {
 			isa = PBXGroup;
 			children = (
-				1D8A8257218CAA4400C648AE /* JMZeta80.framework */,
 				1D1A1F07212823C900749F80 /* Sems */,
 				1D500C5C219DEB4600C32BE9 /* SemsTests */,
 				1D1A1F06212823C900749F80 /* Products */,
@@ -143,9 +140,11 @@
 		1D1A1F07212823C900749F80 /* Sems */ = {
 			isa = PBXGroup;
 			children = (
+				1D5CAA3E212B0765002DB452 /* Disassembler */,
 				1D1A1F572128265D00749F80 /* Ula */,
 				1D1A1F442128264600749F80 /* Bus */,
 				1D1A1F262128258D00749F80 /* Tape */,
+				1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */,
 				1D8A825C218CAD0D00C648AE /* Extensions.swift */,
 				1D1A1F1A2128251E00749F80 /* AudioStreamer.swift */,
 				1D1A1F1C2128251E00749F80 /* Clock.swift */,
@@ -156,10 +155,10 @@
 				1D1A1F08212823C900749F80 /* AppDelegate.swift */,
 				1D1A1F0A212823C900749F80 /* ViewController.swift */,
 				1D9723BA2158206000C0781E /* Main.storyboard */,
+				1D5CAA3F212B08FA002DB452 /* DebuggerViewController.swift */,
 				1D1A1F0C212823CA00749F80 /* Assets.xcassets */,
 				1D1A1F11212823CA00749F80 /* Info.plist */,
 				1D1A1F12212823CA00749F80 /* Sems.entitlements */,
-				1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */,
 			);
 			path = Sems;
 			sourceTree = "<group>";
@@ -181,8 +180,6 @@
 				1D1A1F452128264600749F80 /* BusBase.swift */,
 				1D1A1F462128264600749F80 /* Bus16.swift */,
 				1D1A1F472128264600749F80 /* BusComponent.swift */,
-				1D1A1F482128264600749F80 /* GenericIODevice.swift */,
-				1D1A1F492128264600749F80 /* IoBus.swift */,
 				1D1A1F4A2128264600749F80 /* Rom.swift */,
 				1D1A1F4B2128264600749F80 /* Ram.swift */,
 				1D1A1F4C2128264600749F80 /* VoidBusComponent.swift */,
@@ -210,6 +207,20 @@
 			path = SemsTests;
 			sourceTree = "<group>";
 		};
+		1D5CAA3E212B0765002DB452 /* Disassembler */ = {
+			isa = PBXGroup;
+			children = (
+				1D630742212C60450013D41F /* Disassembler_opcodes_cb.swift */,
+				1D630743212C60450013D41F /* Disassembler_opcodes_ed.swift */,
+				1D630746212C60450013D41F /* Disassembler_opcodes_none.swift */,
+				1D630745212C60450013D41F /* Disassembler_opcodes_xx.swift */,
+				1D630744212C60450013D41F /* Disassembler_opcodes_xxcb.swift */,
+				1D630740212C5E9B0013D41F /* Disassembler.swift */,
+				1D6DCFC22131B1A3000D9DF1 /* Instruction.swift */,
+			);
+			path = Disassembler;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -220,13 +231,15 @@
 				1D1A1F01212823C900749F80 /* Sources */,
 				1D1A1F02212823C900749F80 /* Frameworks */,
 				1D1A1F03212823C900749F80 /* Resources */,
-				1D8A8254218CA9FE00C648AE /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			name = Sems;
+			packageProductDependencies = (
+				1DFACADE2F00000000000002 /* JMZeta80 */,
+			);
 			productName = Sems;
 			productReference = 1D1A1F05212823C900749F80 /* Sems.app */;
 			productType = "com.apple.product-type.application";
@@ -245,6 +258,9 @@
 				1D500C61219DEB4600C32BE9 /* PBXTargetDependency */,
 			);
 			name = SemsTests;
+			packageProductDependencies = (
+				1DFACADE2F00000000000005 /* JMZeta80 */,
+			);
 			productName = SemsTests;
 			productReference = 1D500C5B219DEB4600C32BE9 /* SemsTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -270,7 +286,7 @@
 				};
 			};
 			buildConfigurationList = 1D1A1F00212823C900749F80 /* Build configuration list for PBXProject "Sems" */;
-			compatibilityVersion = "Xcode 9.3";
+			compatibilityVersion = "Xcode 16.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -278,6 +294,9 @@
 				Base,
 			);
 			mainGroup = 1D1A1EFC212823C900749F80;
+			packageReferences = (
+				1DFACADE2F00000000000001 /* XCLocalSwiftPackageReference "JMZeta80" */,
+			);
 			productRefGroup = 1D1A1F06212823C900749F80 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -314,16 +333,21 @@
 			files = (
 				1D1A1F0B212823C900749F80 /* ViewController.swift in Sources */,
 				1D1A1F502128264600749F80 /* BusComponent.swift in Sources */,
+				1D63074B212C60450013D41F /* Disassembler_opcodes_none.swift in Sources */,
 				1D1A1F2B2128258D00749F80 /* TapeLoader.swift in Sources */,
+				1D630741212C5E9B0013D41F /* Disassembler.swift in Sources */,
+				1D630748212C60450013D41F /* Disassembler_opcodes_ed.swift in Sources */,
 				1D1A1F4F2128264600749F80 /* Bus16.swift in Sources */,
+				1D630747212C60450013D41F /* Disassembler_opcodes_cb.swift in Sources */,
 				1D1A1F1E2128251E00749F80 /* VmScreen.swift in Sources */,
 				1D1A1F5C2128265D00749F80 /* Ula.swift in Sources */,
+				1D630749212C60450013D41F /* Disassembler_opcodes_xxcb.swift in Sources */,
 				1D1A1F2D2128258D00749F80 /* TapeData.swift in Sources */,
 				1D1A1F202128251E00749F80 /* AudioStreamer.swift in Sources */,
 				1D1A1F222128251E00749F80 /* Clock.swift in Sources */,
 				1D1A1F2C2128258D00749F80 /* TapeBlock.swift in Sources */,
 				1D1A1F2E2128258D00749F80 /* Tape.swift in Sources */,
-				1D1A1F522128264600749F80 /* IoBus.swift in Sources */,
+				1D63074A212C60450013D41F /* Disassembler_opcodes_xx.swift in Sources */,
 				1D1A1F5B2128265D00749F80 /* ULAIo.swift in Sources */,
 				1D1A1F212128251E00749F80 /* KeyEventHandler.swift in Sources */,
 				1D1A1F532128264600749F80 /* Rom.swift in Sources */,
@@ -334,10 +358,11 @@
 				1D1A1F09212823C900749F80 /* AppDelegate.swift in Sources */,
 				1D1A1F5D2128265D00749F80 /* ULAMemory.swift in Sources */,
 				1D8A825D218CAD0D00C648AE /* Extensions.swift in Sources */,
-				1D1A1F512128264600749F80 /* GenericIODevice.swift in Sources */,
+				1D6DCFC32131B1A3000D9DF1 /* Instruction.swift in Sources */,
 				1D1A1F4E2128264600749F80 /* BusBase.swift in Sources */,
 				1D1A1F1F2128251E00749F80 /* VirtualMachine.swift in Sources */,
 				1D1A1F562128264600749F80 /* BusComponentBase.swift in Sources */,
+				1D5CAA40212B08FA002DB452 /* DebuggerViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -392,7 +417,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Mac Developer";
+				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -411,7 +436,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.13;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
@@ -452,7 +477,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Mac Developer";
+				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -465,7 +490,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 10.13;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -478,9 +503,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sems/Sems.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = K48829BSXH;
 				INFOPLIST_FILE = Sems/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -488,7 +512,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.lomocorp.Sems;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5;
 			};
 			name = Debug;
 		};
@@ -497,9 +521,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sems/Sems.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = K48829BSXH;
 				INFOPLIST_FILE = Sems/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -507,7 +530,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.lomocorp.Sems;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5;
 			};
 			name = Release;
 		};
@@ -515,9 +538,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = K48829BSXH;
 				INFOPLIST_FILE = SemsTests/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -528,7 +550,7 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lomocorp.SemsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sems.app/Contents/MacOS/Sems";
 			};
 			name = Debug;
@@ -537,9 +559,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = K48829BSXH;
 				INFOPLIST_FILE = SemsTests/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -549,7 +570,7 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lomocorp.SemsTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 4.2;
+				SWIFT_VERSION = 5;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sems.app/Contents/MacOS/Sems";
 			};
 			name = Release;
@@ -585,6 +606,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1DFACADE2F00000000000001 /* XCLocalSwiftPackageReference "JMZeta80" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = JMZeta80;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1DFACADE2F00000000000002 /* JMZeta80 */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = JMZeta80;
+		};
+		1DFACADE2F00000000000005 /* JMZeta80 */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = JMZeta80;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 1D1A1EFD212823C900749F80 /* Project object */;
 }
