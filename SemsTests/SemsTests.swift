@@ -62,6 +62,33 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(clock.frameTCycles, 14112)
     }
     
+    func testScreenRenderingGoldenHash() {
+        // Disable audio pacing so the test can advance the emulated machine freely.
+        ula.toggleAudio()
+
+        for address in 0x4000...0x5AFF {
+            let value = UInt8((address &* 73 &+ (address >> 5) &* 17 &+ 0x5A) & 0xFF)
+            bus.write(UInt16(address), value: value)
+        }
+
+        // 8000: LD A, 1 ; OUT (FE), A ; INC A ; JR $-5
+        write(data: [0x3E, 0x01, 0xD3, 0xFE, 0x3C, 0x18, 0xFB], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+
+        for _ in 0..<200_000 {
+            vm.step()
+        }
+
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for pixel in screen.buffer {
+            for byte in [pixel.a, pixel.r, pixel.g, pixel.b] {
+                hash ^= UInt64(byte)
+                hash &*= 1_099_511_628_211
+            }
+        }
+        XCTAssertEqual(hash, 7_352_406_526_436_150_354)
+    }
+
     func testPendingZoomAppliedOnFrameStart() {
         vm.setZoomFactor(4)
         vm.step()
