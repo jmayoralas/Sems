@@ -220,25 +220,31 @@ final class TapeData {
     }
     
     private func getDescription(data: [UInt8]) -> String {
+        guard data.count >= 2 else {
+            return "[DATA]"
+        }
+
         let flagByte = data[0]
         let blockType = Int(data[1])
         
-        let description: String
-        
-        if flagByte < 128 {
-            let name : [UInt8] = Array(data[2...11])
-            let identifier = String(data: Data(name), encoding: String.Encoding.ascii)!
-            
-            if let descriptionFromData = TapeBlockDescription(rawValue: blockType) {
-                description = String(format: "%@: %@", descriptionFromData.description, identifier)
-            } else {
-                description = String(format: "Unknown block type: %d", Int(data[1]))
-            }
-        } else {
-            description = "[DATA]"
+        if flagByte >= 128 {
+            return "[DATA]"
         }
+
+        guard let descriptionFromData = TapeBlockDescription(rawValue: blockType) else {
+            return String(format: "Unknown block type: %d", blockType)
+        }
+
+        guard data.count >= 12 else {
+            return descriptionFromData.description
+        }
+
+        let name : [UInt8] = Array(data[2...11])
+        // Tape block names are raw header bytes; some TZX files use bytes >= 0x80,
+        // which are not valid ASCII. Decode permissively instead of force-unwrapping.
+        let identifier = String(bytes: name, encoding: .isoLatin1) ?? ""
         
-        return description
+        return String(format: "%@: %@", descriptionFromData.description, identifier)
     }
 
     private func getTzxTapeBlock(atLocation location: Int) throws -> TapeBlock {

@@ -62,6 +62,28 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(clock.frameTCycles, 14112)
     }
     
+    func testOpensTzxWithHighBitBlockName() throws {
+        var bytes: [UInt8] = Array("ZXTape!".utf8) + [0x1A, 0x01, 0x14]
+        bytes.append(0x10) // Standard speed data block
+        bytes += [0xE8, 0x03] // Pause 1000 ms
+
+        let name: [UInt8] = [0xFF] + Array(repeating: 0x41, count: 9)
+        let blockData: [UInt8] = [0x00, 0x00] + name
+        bytes += [UInt8(blockData.count & 0xFF), UInt8((blockData.count >> 8) & 0xFF)]
+        bytes += blockData
+
+        let path = NSTemporaryDirectory() + "sems-test-\(UUID().uuidString).tzx"
+        try Data(bytes).write(to: URL(fileURLWithPath: path))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+
+        let loader = TapeLoader()
+        try loader.open(path: path)
+
+        let blocks = try loader.getBlockDirectory()
+        XCTAssertEqual(blocks.count, 1)
+        XCTAssertTrue(blocks[0].description.hasPrefix("Program:"))
+    }
+
     func testScreenRenderingGoldenHash() {
         // Disable audio pacing so the test can advance the emulated machine freely.
         ula.toggleAudio()
