@@ -9,9 +9,9 @@
 import Foundation
 import JMZeta80
 
-class Bus16 : BusBase, AccessibleBus {
-    private var paged_components : [BusComponentBase]
-    private var io_components : [BusComponentBase]
+final class Bus16 : BusBase, AccessibleBus {
+    @exclusivity(unchecked) private var paged_components : [BusComponentBase]
+    @exclusivity(unchecked) private var io_components : [BusComponentBase]
     private var clock: Clock
     
     init(clock: Clock, screen: VmScreen) {

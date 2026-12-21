@@ -10,10 +10,10 @@ import Foundation
 import JMZeta80
 
 final class Clock: SystemClock {
-    var frameTCycles: Int = 0
-    var cycles: Int = 0
+    @exclusivity(unchecked) var frameTCycles: Int = 0
+    @exclusivity(unchecked) var cycles: Int = 0
     
-    private var contentionDelayTable = [Int](repeatElement(0, count: 128))
+    @exclusivity(unchecked) private var contentionDelayTable = [Int](repeatElement(0, count: 128))
 
     init() {
         initContentionTable()

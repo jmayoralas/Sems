@@ -73,31 +73,31 @@ private struct MemoryEvent {
 }
 
 final class VmScreen: NSObject {
-    var flashState: Bool = false
+    @exclusivity(unchecked) var flashState: Bool = false
     
-    public private(set) var width: Int
-    public private(set) var height: Int
+    @exclusivity(unchecked) public private(set) var width: Int
+    @exclusivity(unchecked) public private(set) var height: Int
     
-    public private(set) var buffer: [PixelData]
+    @exclusivity(unchecked) public private(set) var buffer: [PixelData]
     
-    private var changed: Bool = false
+    @exclusivity(unchecked) private var changed: Bool = false
     
-    var memory: ULAMemory!
-    private(set) var zoomFactor: Int
+    @exclusivity(unchecked) var memory: ULAMemory!
+    @exclusivity(unchecked) private(set) var zoomFactor: Int
     
     // All mutable state below is owned by the emulation thread. Zoom changes
     // requested from the UI are applied through VirtualMachine.setZoomFactor
     // on that thread, so the hot screen path does not need locking.
-    private var lastTCycle: Int = 0
-    private var memoryScreen: Ram
-    private var addressUpdated: [UInt16] = []
-    private var currentBorderData: BorderData
-    private var previousBorderColor: PixelData = kWhiteColor
-    private var floatDataTable: [UInt16?] = Array(repeating: nil, count: SCANLINE_TSTATES * SCANLINES_BITMAP)
-    private var borderEvents: [BorderEvent] = []
-    private var memoryEvents: [MemoryEvent] = []
-    private var borderEventIndex: Int = 0
-    private var memoryEventIndex: Int = 0
+    @exclusivity(unchecked) private var lastTCycle: Int = 0
+    @exclusivity(unchecked) private var memoryScreen: Ram
+    @exclusivity(unchecked) private var addressUpdated: [UInt16] = []
+    @exclusivity(unchecked) private var currentBorderData: BorderData
+    @exclusivity(unchecked) private var previousBorderColor: PixelData = kWhiteColor
+    @exclusivity(unchecked) private var floatDataTable: [UInt16?] = Array(repeating: nil, count: SCANLINE_TSTATES * SCANLINES_BITMAP)
+    @exclusivity(unchecked) private var borderEvents: [BorderEvent] = []
+    @exclusivity(unchecked) private var memoryEvents: [MemoryEvent] = []
+    @exclusivity(unchecked) private var borderEventIndex: Int = 0
+    @exclusivity(unchecked) private var memoryEventIndex: Int = 0
     
     public init(zoomFactor: Int) {
         self.zoomFactor = zoomFactor

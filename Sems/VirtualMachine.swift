@@ -49,7 +49,7 @@ class VirtualMachine: CpuNotifyInternalOperation
     private let bus: Bus16
     private let screen: VmScreen
     private let pendingZoomLock = NSLock()
-    private var pendingZoomFactor: Int?
+    @exclusivity(unchecked) private var pendingZoomFactor: Int?
     
     private let rom = Rom(base_address: 0x0000, block_size: 0x4000)
     

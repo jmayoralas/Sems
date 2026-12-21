@@ -23,8 +23,8 @@ class AudioStreamer {
     private var buffers = [AudioQueueBufferRef?](repeatElement(nil, count: kNumberBuffers))
     private let bufferByteSize = UInt32(kSamplesPerFrame * MemoryLayout<AudioDataElement>.size) // 20 mili sec of audio
     
-    private var audioData: AudioData!
-    private var sample: AudioDataElement = 0
+    @exclusivity(unchecked) private var audioData: AudioData!
+    @exclusivity(unchecked) private var sample: AudioDataElement = 0
 
     private let semaphore = DispatchSemaphore(value: 0)
     
