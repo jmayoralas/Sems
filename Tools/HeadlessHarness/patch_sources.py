@@ -56,6 +56,42 @@ def main() -> None:
     )
     path.write_text(text)
 
+    # Track contention per instruction only in the harness copy.
+    path = src / "Clock.swift"
+    text = path.read_text()
+    text = replace_once(
+        text,
+        "    var frameTCycles: Int = 0\n"
+        "    var cycles: Int = 0\n",
+        "    var frameTCycles: Int = 0\n"
+        "    var cycles: Int = 0\n"
+        "    var contentionTCycles: Int = 0\n",
+        "Clock.contentionTCycles property",
+    )
+    text = replace_once(
+        text,
+        "    func reset() {\n"
+        "        cycles = 0\n"
+        "    }\n",
+        "    func reset() {\n"
+        "        cycles = 0\n"
+        "        contentionTCycles = 0\n"
+        "    }\n",
+        "Clock.reset contention",
+    )
+    text = replace_once(
+        text,
+        "        return delay\n"
+        "    }\n"
+        "}\n",
+        "        contentionTCycles += delay\n"
+        "        return delay\n"
+        "    }\n"
+        "}\n",
+        "Clock.contentionTCycles accumulation",
+    )
+    path.write_text(text)
+
     # Add lightweight tape block events to the trace.
     path = src / "Tape.swift"
     text = path.read_text()

@@ -29,6 +29,7 @@ instrumentación mínima con `patch_sources.py`:
 - expone `VirtualMachine.tape` para poder conectar el callback de eventos;
 - desactiva `AudioStreamer` en `Ula` para que no se cree ninguna `AudioQueue`;
 - añade `Tape.debugCallback` y logs de bloques/pausas;
+- añade `Clock.contentionTCycles` para registrar la contención por instrucción en la traza;
 - añade `Cpu.getDebugStatus()` mediante `support/JMZeta80Debug.swift`.
 
 **Las fuentes de producción no se modifican.** Si cambian los anclajes que usa
