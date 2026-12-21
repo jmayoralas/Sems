@@ -86,8 +86,6 @@ cd JMZeta80 && swift test
 - Tape files are limited to TAP and TZX formats.
 - The floating bus is an empirical four-slot model based on the author's
   observations; it is not a cycle-exact hardware measurement.
-- During tape playback, the screen and ULA timing ignore memory contention
-  (an accepted, documented deviation from real hardware).
 - As with real machines, exact T-state timings can vary by one T-state between
   physical 48K Spectrums.
 
