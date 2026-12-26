@@ -13,7 +13,7 @@ final class Clock: SystemClock {
     @exclusivity(unchecked) var frameTCycles: Int = 0
     @exclusivity(unchecked) var cycles: Int = 0
     
-    @exclusivity(unchecked) private var contentionDelayTable = [Int](repeatElement(0, count: 128))
+    @exclusivity(unchecked) private var contentionDelayByTCycle = [UInt8]()
 
     init() {
         initContentionTable()
@@ -30,11 +30,13 @@ final class Clock: SystemClock {
     
     func add(address: UInt16, cycles: Int) {
         if address & 0xC000 == 0x4000 {
-            for _ in 1...cycles {
-                self.add(cycles: getContentionDelay(tCycle: frameTCycles) + 1)
+            var total = 0
+            for _ in 0..<cycles {
+                total += getContentionDelay(tCycle: frameTCycles + total) + 1
             }
+            add(cycles: total)
         } else {
-            self.add(cycles: cycles)
+            add(cycles: cycles)
         }
         
     }
@@ -77,28 +79,36 @@ final class Clock: SystemClock {
      }
     
     private func initContentionTable() {
+        var pattern = [UInt8](repeating: 0, count: 128)
         var delay = 7
         
-        for i in 0 ..< contentionDelayTable.count {
+        for i in 0 ..< pattern.count {
             delay -= 1
             
             if delay >= 0 {
-                contentionDelayTable[i] = delay
+                pattern[i] = UInt8(delay)
             } else {
                 delay = 7
             }
-            
+        }
+
+        contentionDelayByTCycle = [UInt8](repeating: 0, count: LAST_CONTENDED_TSTATE)
+
+        for tCycle in FIRST_CONTENDED_TSTATE ..< LAST_CONTENDED_TSTATE {
+            let index = (tCycle - ((tCycle + 1) / SCANLINE_TSTATES) * SCANLINE_TSTATES) + 1
+            if index < pattern.count {
+                contentionDelayByTCycle[tCycle] = pattern[index]
+            }
         }
     }
     
     private func getContentionDelay(tCycle: Int) -> Int {
-        var delay = 0
-        
+        let delay: Int
         if FIRST_CONTENDED_TSTATE <= tCycle && tCycle < LAST_CONTENDED_TSTATE {
-            let index = (tCycle - ((tCycle + 1) / SCANLINE_TSTATES) * SCANLINE_TSTATES) + 1
-            delay = index < 128 ? contentionDelayTable[index] : 0
+            delay = Int(contentionDelayByTCycle[tCycle])
+        } else {
+            delay = 0
         }
-
         return delay
     }
 }

@@ -38,8 +38,8 @@ def main() -> None:
     text = path.read_text()
     text = replace_once(
         text,
-        "    private var audioEnabled = true\n",
-        "    private var audioEnabled = false\n",
+        "    @exclusivity(unchecked) private var audioEnabled = true\n",
+        "    @exclusivity(unchecked) private var audioEnabled = false\n",
         "Ula.audioEnabled",
     )
     text = replace_once(
@@ -61,10 +61,10 @@ def main() -> None:
     text = path.read_text()
     text = replace_once(
         text,
-        "    var frameTCycles: Int = 0\n"
-        "    var cycles: Int = 0\n",
-        "    var frameTCycles: Int = 0\n"
-        "    var cycles: Int = 0\n"
+        "    @exclusivity(unchecked) var frameTCycles: Int = 0\n"
+        "    @exclusivity(unchecked) var cycles: Int = 0\n",
+        "    @exclusivity(unchecked) var frameTCycles: Int = 0\n"
+        "    @exclusivity(unchecked) var cycles: Int = 0\n"
         "    var contentionTCycles: Int = 0\n",
         "Clock.contentionTCycles property",
     )

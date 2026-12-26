@@ -165,6 +165,47 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(screen.buffer.count, kBaseWidth * kBaseHeight)
     }
 
+    func testContentionDelaysMatchPattern() {
+        let pattern = [6, 5, 4, 3, 2, 1, 0, 0]
+
+        func expectedDelay(_ tCycle: Int) -> Int {
+            guard FIRST_CONTENDED_TSTATE <= tCycle && tCycle < LAST_CONTENDED_TSTATE else {
+                return 0
+            }
+            let index = (tCycle - ((tCycle + 1) / SCANLINE_TSTATES) * SCANLINE_TSTATES) + 1
+            return index < 128 ? pattern[index % pattern.count] : 0
+        }
+
+        for tCycle in 0...FRAME_TSTATES {
+            clock.frameTCycles = tCycle
+            clock.cycles = 0
+            clock.applyContention()
+            XCTAssertEqual(clock.frameTCycles, tCycle + expectedDelay(tCycle), "tCycle \(tCycle)")
+        }
+
+        for tCycle in stride(from: 0, through: FRAME_TSTATES, by: 37) {
+            clock.frameTCycles = tCycle
+            clock.cycles = 0
+            clock.add(address: 0x4000, cycles: 7)
+
+            var frame = tCycle
+            var total = 0
+            for _ in 0..<7 {
+                let step = expectedDelay(frame) + 1
+                frame += step
+                total += step
+            }
+            XCTAssertEqual(clock.frameTCycles, frame, "contended tCycle \(tCycle)")
+            XCTAssertEqual(clock.cycles, total, "contended cycles \(tCycle)")
+
+            clock.frameTCycles = tCycle
+            clock.cycles = 0
+            clock.add(address: 0x8000, cycles: 7)
+            XCTAssertEqual(clock.frameTCycles, tCycle + 7, "uncontended tCycle \(tCycle)")
+            XCTAssertEqual(clock.cycles, 7, "uncontended cycles \(tCycle)")
+        }
+    }
+
     func testDisasmDDCB() {
         let disasm = Disassembler(dataBus: bus)
         cpu.org(0x8000)
