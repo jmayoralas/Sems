@@ -11,7 +11,6 @@ import JMZeta80
 import QuartzCore
 import UniformTypeIdentifiers
 
-private let kColorSpace = CGColorSpaceCreateDeviceRGB()
 private let kInstantLoadEnabled = "(Instant load enabled)"
 private let kInstantLoadDisabled = "(Instant load disabled)"
 
@@ -60,6 +59,7 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     private static let maxZoomFactor = 4
     private var zoomFactor = 2
     private let presentationGate = ScreenPresentationGate()
+    private let screenColorSpace = NSScreen.main?.colorSpace?.cgColorSpace ?? CGColorSpaceCreateDeviceRGB()
     private var windowVisibilityObservers: [NSObjectProtocol] = []
 
     private let open_dialog = NSOpenPanel()
@@ -99,6 +99,11 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     func setup() {
         self.setupOpenDialog()
         self.screenView.imageScaling = .scaleProportionallyUpOrDown
+        self.screenView.image = nil
+        self.screenView.wantsLayer = true
+        self.screenView.layer?.contentsGravity = .resizeAspect
+        self.screenView.layer?.magnificationFilter = .nearest
+        self.screenView.layer?.minificationFilter = .nearest
         // Let the image view shrink with the window instead of keeping the
         // intrinsic size of the previous image as a minimum.
         self.screenView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -202,7 +207,10 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
             }
 
             if self.presentationGate.completePresentation() {
-                self.screenView.image = image
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                self.screenView.layer?.contents = image
+                CATransaction.commit()
             }
         }
     }
@@ -281,7 +289,7 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
         return true
     }
 
-    func imageFromARGB32Bitmap(pixels:[PixelData], width:Int, height:Int) -> NSImage {
+    func imageFromARGB32Bitmap(pixels:[PixelData], width:Int, height:Int) -> CGImage {
         let bitsPerComponent = 8
         let bitsPerPixel = 32
         
@@ -296,15 +304,15 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
             bitsPerComponent: bitsPerComponent,
             bitsPerPixel: bitsPerPixel,
             bytesPerRow: width * MemoryLayout<PixelData>.size,
-            space: kColorSpace,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue),
+            space: self.screenColorSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
             provider: providerRef!,
             decode: nil,
             shouldInterpolate: true,
             intent: CGColorRenderingIntent.defaultIntent
         )
         
-        return NSImage(cgImage: cgim!, size: NSZeroSize)
+        return cgim!
     }
     
     // MARK: Menu selectors
