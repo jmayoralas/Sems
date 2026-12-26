@@ -43,7 +43,7 @@ class VirtualMachine: CpuNotifyInternalOperation
     // MARK: Properties
     public var delegate: VirtualMachineStatus?
     
-    private var cpu: CentralProcessingUnit
+    private let cpu: Cpu
     private let ula: Ula
     private let clock: Clock
     private let bus: Bus16

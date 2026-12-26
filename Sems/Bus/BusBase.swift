@@ -9,10 +9,10 @@
 import Foundation
 
 class BusBase : BusComponent {
-    var lastAddress: UInt16 = 0xFFFF
+    @exclusivity(unchecked) var lastAddress: UInt16 = 0xFFFF
     
-    var bus_components = [BusComponentBase]()
-    var last_data: UInt8 = 0xFF
+    @exclusivity(unchecked) var bus_components = [BusComponentBase]()
+    @exclusivity(unchecked) var last_data: UInt8 = 0xFF
     
     func addBusComponent(_ bus_component: BusComponentBase) {
         bus_components.append(bus_component)
