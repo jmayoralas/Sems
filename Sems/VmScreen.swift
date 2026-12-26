@@ -49,6 +49,7 @@ struct Attribute {
 }
 
 let kBaseWidth = 320
+let kBaseHeight = kBaseWidth * 3 / 4
 let kBorderLastTCycle = 62639 // last tcycle for coord. x=312, y=239
 
 struct BorderData {
@@ -103,9 +104,9 @@ final class VmScreen: NSObject {
         self.zoomFactor = zoomFactor
         
         width = kBaseWidth * zoomFactor
-        height = width * 3 / 4
+        height = kBaseHeight * zoomFactor
         
-        buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+        buffer = VmScreen.initBuffer()
         
         memoryScreen = Ram(base_address: 16384, block_size: 0x1B00)
         currentBorderData = BorderData(color: kWhiteColor, tCycle: 0)
@@ -121,18 +122,12 @@ final class VmScreen: NSObject {
             self.zoomFactor = zoomFactor
 
             width = kBaseWidth * zoomFactor
-            height = width * 3 / 4
-
-            buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
-
-            // Force a full redraw of the cached screen contents on the next refresh.
-            addressUpdated = Array(UInt16(0x4000)...UInt16(0x5AFF))
-            changed = true
+            height = kBaseHeight * zoomFactor
         }
     }
     
     final func snapshot() -> (buffer: [PixelData], width: Int, height: Int) {
-        return (buffer, width, height)
+        return (buffer, kBaseWidth, kBaseHeight)
     }
 
     final func step(tCycle: Int) {
@@ -271,15 +266,11 @@ final class VmScreen: NSObject {
     }
 
     private func getBufferIndex(_ coord: Coord) -> Int {
-        return coord.y * zoomFactor * width + coord.x * zoomFactor
+        return coord.y * kBaseWidth + coord.x
     }
     
     private func setBuffer(atIndex index: Int, withPixelData pixelData: PixelData) {
-        for i in 0 ..< zoomFactor {
-            for j in 0 ..< zoomFactor {
-                buffer[index + i + j * width] = pixelData
-            }
-        }
+        buffer[index] = pixelData
     }
     
     static func getAttribute(_ value: UInt8) -> Attribute {
@@ -290,11 +281,8 @@ final class VmScreen: NSObject {
         )
     }
     
-    private static func initBuffer(zoomFactor: Int) -> [PixelData] {
-        let width = kBaseWidth * zoomFactor
-        let height = width * 3 / 4
-        
-        return [PixelData](repeating: kWhiteColor, count: width * height)
+    private static func initBuffer() -> [PixelData] {
+        return [PixelData](repeating: kWhiteColor, count: kBaseWidth * kBaseHeight)
     }
     
     private func getMemoryAddress(tCycle: Int) -> UInt16? {

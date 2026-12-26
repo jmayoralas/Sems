@@ -149,20 +149,20 @@ class SemsTests: XCTestCase {
     func testZoomFactor() {
         XCTAssertEqual(screen.width, 320)
         XCTAssertEqual(screen.height, 240)
+        XCTAssertEqual(screen.buffer.count, kBaseWidth * kBaseHeight)
 
         screen.setZoomFactor(zoomFactor: 4)
         XCTAssertEqual(screen.zoomFactor, 4)
         XCTAssertEqual(screen.width, 1280)
         XCTAssertEqual(screen.height, 960)
-        XCTAssertEqual(screen.buffer.count, 1280 * 960)
-        XCTAssertTrue(screen.updateScreenBufferIfNeeded())
+        XCTAssertEqual(screen.buffer.count, kBaseWidth * kBaseHeight)
         XCTAssertFalse(screen.updateScreenBufferIfNeeded())
 
         screen.setZoomFactor(zoomFactor: 2)
         XCTAssertEqual(screen.zoomFactor, 2)
         XCTAssertEqual(screen.width, 640)
         XCTAssertEqual(screen.height, 480)
-        XCTAssertEqual(screen.buffer.count, 640 * 480)
+        XCTAssertEqual(screen.buffer.count, kBaseWidth * kBaseHeight)
     }
 
     func testDisasmDDCB() {
