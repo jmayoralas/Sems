@@ -206,6 +206,22 @@ class SemsTests: XCTestCase {
         }
     }
 
+    func testBusFastPathMemorySemantics() {
+        let romByte = bus.read(0x0000)
+        bus.write(0x0000, value: romByte ^ 0xFF)
+        XCTAssertEqual(bus.read(0x0000), romByte)
+
+        clock.frameTCycles = 20000
+        bus.write(0x4000, value: 0xA5)
+        XCTAssertEqual(bus.read(0x4000), 0xA5)
+        XCTAssertGreaterThan(clock.frameTCycles, 20000)
+
+        clock.frameTCycles = 0
+        bus.write(0x8000, value: 0x5A)
+        XCTAssertEqual(bus.read(0x8000), 0x5A)
+        XCTAssertEqual(clock.frameTCycles, 0)
+    }
+
     func testDisasmDDCB() {
         let disasm = Disassembler(dataBus: bus)
         cpu.org(0x8000)
