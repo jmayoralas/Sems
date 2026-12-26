@@ -8,16 +8,59 @@
 
 import Cocoa
 import JMZeta80
+import QuartzCore
 import UniformTypeIdentifiers
 
 private let kColorSpace = CGColorSpaceCreateDeviceRGB()
 private let kInstantLoadEnabled = "(Instant load enabled)"
 private let kInstantLoadDisabled = "(Instant load disabled)"
 
+/// Coalesces screen presentations requested by the emulation thread so that
+/// warp mode does not flood the main queue with intermediate frames.
+final class ScreenPresentationGate {
+    private let lock = NSLock()
+    private let minInterval: CFTimeInterval
+    private var lastPresentationTime: CFTimeInterval = -.infinity
+    private var presentationPending = false
+    private var windowVisible = true
+
+    init(minInterval: CFTimeInterval = 1.0 / 60.0) {
+        self.minInterval = minInterval
+    }
+
+    func shouldPresent(at time: CFTimeInterval) -> Bool {
+        return lock.withLock {
+            guard windowVisible, !presentationPending,
+                  time - lastPresentationTime >= minInterval else {
+                return false
+            }
+
+            lastPresentationTime = time
+            presentationPending = true
+            return true
+        }
+    }
+
+    func completePresentation() -> Bool {
+        return lock.withLock {
+            presentationPending = false
+            return windowVisible
+        }
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        lock.withLock {
+            windowVisible = visible
+        }
+    }
+}
+
 class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidation {
     private static let minZoomFactor = 1
     private static let maxZoomFactor = 4
     private var zoomFactor = 2
+    private let presentationGate = ScreenPresentationGate()
+    private var windowVisibilityObservers: [NSObjectProtocol] = []
 
     private let open_dialog = NSOpenPanel()
     
@@ -41,7 +84,15 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     }
     
     override func viewDidAppear() {
+        super.viewDidAppear()
         self.view.window!.title = String(format: "%@ %@", appVersionString, kInstantLoadDisabled)
+        self.observeWindowVisibility()
+    }
+
+    deinit {
+        for observer in windowVisibilityObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: Initialization
@@ -134,16 +185,57 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     
     // MARK: Screen handling
     func Z80VMScreenRefresh() {
+        guard presentationGate.shouldPresent(at: CACurrentMediaTime()) else {
+            return
+        }
+
         let snapshot = self.screen.snapshot()
         let image = imageFromARGB32Bitmap(
             pixels: snapshot.buffer,
             width: snapshot.width,
             height: snapshot.height
         )
-        
-        DispatchQueue.main.async { [unowned self] in
-            self.screenView.image = image
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                return
+            }
+
+            if self.presentationGate.completePresentation() {
+                self.screenView.image = image
+            }
         }
+    }
+
+    private func observeWindowVisibility() {
+        updateWindowVisibility()
+
+        guard windowVisibilityObservers.isEmpty else {
+            return
+        }
+
+        guard let window = view.window else {
+            return
+        }
+
+        let notificationNames: [Notification.Name] = [
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification
+        ]
+        let center = NotificationCenter.default
+
+        for name in notificationNames {
+            let observer = center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                self?.updateWindowVisibility()
+            }
+            windowVisibilityObservers.append(observer)
+        }
+    }
+
+    private func updateWindowVisibility() {
+        let visible = view.window?.occlusionState.contains(.visible) ?? false
+        presentationGate.setWindowVisible(visible)
     }
     
     // MARK: Zoom handling

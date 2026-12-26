@@ -84,6 +84,26 @@ class SemsTests: XCTestCase {
         XCTAssertTrue(blocks[0].description.hasPrefix("Program:"))
     }
 
+    func testScreenPresentationGate() {
+        let gate = ScreenPresentationGate(minInterval: 0.02)
+
+        XCTAssertTrue(gate.shouldPresent(at: 10.0))
+        XCTAssertFalse(gate.shouldPresent(at: 10.01)) // presentation still pending
+        XCTAssertTrue(gate.completePresentation())
+        XCTAssertFalse(gate.shouldPresent(at: 10.01)) // interval not elapsed
+        XCTAssertTrue(gate.shouldPresent(at: 10.025))
+        XCTAssertFalse(gate.shouldPresent(at: 10.05)) // coalesced while pending
+
+        gate.setWindowVisible(false)
+        XCTAssertFalse(gate.completePresentation())
+        XCTAssertFalse(gate.shouldPresent(at: 10.05)) // hidden window
+        XCTAssertFalse(gate.shouldPresent(at: 11.0))
+
+        gate.setWindowVisible(true)
+        XCTAssertFalse(gate.shouldPresent(at: 10.03)) // too soon after 10.025
+        XCTAssertTrue(gate.shouldPresent(at: 10.05))
+    }
+
     func testScreenRenderingGoldenHash() {
         // Disable audio pacing so the test can advance the emulated machine freely.
         ula.toggleAudio()
