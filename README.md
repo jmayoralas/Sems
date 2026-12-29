@@ -8,7 +8,7 @@ The project started as a personal exercise in Swift and is now maintained with a
 modern toolchain: Swift 5 language mode, Swift Package Manager for the CPU
 dependency, and macOS 13.0 as the deployment target.
 
-Current release: **2.4.0**.
+Current release: **2.5.0**.
 
 ## Features
 
