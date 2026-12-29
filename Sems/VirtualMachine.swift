@@ -43,10 +43,13 @@ class VirtualMachine: CpuNotifyInternalOperation
     // MARK: Properties
     public var delegate: VirtualMachineStatus?
     
-    private var cpu: CentralProcessingUnit
+    private let cpu: Cpu
     private let ula: Ula
     private let clock: Clock
     private let bus: Bus16
+    private let screen: VmScreen
+    private let pendingZoomLock = NSLock()
+    @exclusivity(unchecked) private var pendingZoomFactor: Int?
     
     private let rom = Rom(base_address: 0x0000, block_size: 0x4000)
     
@@ -79,6 +82,7 @@ class VirtualMachine: CpuNotifyInternalOperation
         self.bus = bus
         self.cpu = cpu
         self.ula = ula
+        self.screen = screen
         
         tape = Tape(ula: ula)
         
@@ -115,6 +119,7 @@ class VirtualMachine: CpuNotifyInternalOperation
     }
     
     public func step() {
+        applyPendingZoomIfNeeded()
         cpu.executeNextOpcode()
         tape.step()
         let screen_updated = ula.step()
@@ -122,6 +127,30 @@ class VirtualMachine: CpuNotifyInternalOperation
         
         if screen_updated {
             delegate?.Z80VMScreenRefresh?()
+        }
+    }
+
+    public func setZoomFactor(_ zoomFactor: Int) {
+        pendingZoomLock.withLock {
+            pendingZoomFactor = zoomFactor
+        }
+    }
+
+    private func applyPendingZoomIfNeeded() {
+        // Only poll at the start of a frame; applying the zoom resizes the
+        // screen buffer, which must happen on the emulation thread.
+        guard clock.frameTCycles < LAST_ULA_INTERRUPT_TSTATE else {
+            return
+        }
+
+        let zoomFactor = pendingZoomLock.withLock { () -> Int? in
+            let factor = pendingZoomFactor
+            pendingZoomFactor = nil
+            return factor
+        }
+
+        if let zoomFactor = zoomFactor {
+            screen.setZoomFactor(zoomFactor: zoomFactor)
         }
     }
     

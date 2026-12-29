@@ -25,9 +25,9 @@ extension MemoryProtocol {
 }
 
 class Ram : MemoryProtocol {
-    var buffer : [UInt8]
-    var base_address: UInt16
-    var block_size: Int
+    @exclusivity(unchecked) var buffer : [UInt8]
+    @exclusivity(unchecked) var base_address: UInt16
+    @exclusivity(unchecked) var block_size: Int
     
     init(base_address: UInt16, block_size: Int) {
         self.base_address = base_address

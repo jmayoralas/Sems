@@ -135,7 +135,6 @@ final class Tape {
             return
         }
         
-        clock.sub(cycles: clock.contentionTCycles)
         self.tCycle += clock.getCycles()
         
         switch self.status {

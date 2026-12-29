@@ -9,9 +9,12 @@
 import Foundation
 import JMZeta80
 
-class Bus16 : BusBase, AccessibleBus {
-    private var paged_components : [BusComponentBase]
-    private var io_components : [BusComponentBase]
+final class Bus16 : BusBase, AccessibleBus {
+    @exclusivity(unchecked) private var paged_components : [BusComponentBase]
+    @exclusivity(unchecked) private var io_components : [BusComponentBase]
+    @exclusivity(unchecked) private var romComponent: Rom?
+    @exclusivity(unchecked) private var ulaMemoryComponent: ULAMemory?
+    @exclusivity(unchecked) private var ramComponent: Ram?
     private var clock: Clock
     
     init(clock: Clock, screen: VmScreen) {
@@ -33,6 +36,14 @@ class Bus16 : BusBase, AccessibleBus {
     
     override func addBusComponent(_ bus_component: BusComponentBase) {
         super.addBusComponent(bus_component)
+
+        if let rom = bus_component as? Rom {
+            romComponent = rom
+        } else if let ulaMemory = bus_component as? ULAMemory {
+            ulaMemoryComponent = ulaMemory
+        } else if let ram = bus_component as? Ram {
+            ramComponent = ram
+        }
 
         for component in self.bus_components {
             let start = Int(component.getBaseAddress() / 1024)
@@ -61,30 +72,54 @@ class Bus16 : BusBase, AccessibleBus {
     }
     
     override func write(_ address: UInt16, value: UInt8) {
-        let index_component = Int(address) / 1024
+        if address < 0x4000, romComponent != nil {
+            return
+        }
+
+        if address >= 0x4000, address < 0x8000, let ulaMemory = ulaMemoryComponent {
+            ulaMemory.buffer[Int(address) - Int(ulaMemory.base_address)] = value
+            clock.applyContention()
+            return
+        }
+
+        if let ram = ramComponent, address >= ram.base_address {
+            let offset = Int(address) - Int(ram.base_address)
+            if offset < ram.buffer.count {
+                ram.buffer[offset] = value
+                return
+            }
+        }
+
+        let index_component = Int(address) >> 10
         paged_components[index_component].write(address, value: value)
-        
-        super.write(address, value: value)
     }
     
     override func read(_ address: UInt16) -> UInt8 {
-        let _ = super.read(address)
-        let index_component = (Int(address) & 0xFFFF) / 1024
-        
-        let data = paged_components[index_component].read(address)
-        
-        return data
+        if address < 0x4000, let rom = romComponent {
+            return rom.buffer[Int(address) - Int(rom.base_address)]
+        }
+
+        if address >= 0x4000, address < 0x8000, let ulaMemory = ulaMemoryComponent {
+            clock.applyContention()
+            return ulaMemory.buffer[Int(address) - Int(ulaMemory.base_address)]
+        }
+
+        if let ram = ramComponent, address >= ram.base_address {
+            let offset = Int(address) - Int(ram.base_address)
+            if offset < ram.buffer.count {
+                return ram.buffer[offset]
+            }
+        }
+
+        let index_component = Int(address) >> 10
+        return paged_components[index_component].read(address)
     }
 
     func ioRead(_ address: UInt16) -> UInt8 {
         clock.applyIOContention(address: address)
         
-        let _ = super.read(address)
-        
         // port addressed by low byte of address
-        last_data = io_components[Int(address & 0x00FF)].read(address)
-        
-        return last_data
+        return io_components[Int(address & 0x00FF)].read(address)
     }
     
     func ioWrite(_ address: UInt16, value: UInt8) {

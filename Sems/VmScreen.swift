@@ -49,6 +49,7 @@ struct Attribute {
 }
 
 let kBaseWidth = 320
+let kBaseHeight = kBaseWidth * 3 / 4
 let kBorderLastTCycle = 62639 // last tcycle for coord. x=312, y=239
 
 struct BorderData {
@@ -61,35 +62,51 @@ struct Coord {
     var y: Int
 }
 
+private struct BorderEvent {
+    let tCycle: Int
+    let coord: Coord
+}
+
+private struct MemoryEvent {
+    let tCycle: Int
+    let address: UInt16
+    let attributeAddress: UInt16
+}
+
 final class VmScreen: NSObject {
-    var flashState: Bool = false
+    @exclusivity(unchecked) var flashState: Bool = false
     
-    public var width: Int
-    public var height: Int
+    @exclusivity(unchecked) public private(set) var width: Int
+    @exclusivity(unchecked) public private(set) var height: Int
     
-    public var buffer: [PixelData]
+    @exclusivity(unchecked) public private(set) var buffer: [PixelData]
     
-    var changed: Bool = false
+    @exclusivity(unchecked) private var changed: Bool = false
     
-    var memory: ULAMemory!
-    private var zoomFactor: Int
+    @exclusivity(unchecked) var memory: ULAMemory!
+    @exclusivity(unchecked) private(set) var zoomFactor: Int
     
-    private var lastTCycle: Int = 0
-    private var memoryScreen: Ram
-    private var addressUpdated: [UInt16] = []
-    private var currentBorderData: BorderData
-    private var previousBorderColor: PixelData = kWhiteColor
-    private var floatDataTable: [UInt16?] = Array(repeating: nil, count: SCANLINE_TSTATES * SCANLINES_BITMAP)
-    private var borderCoord: [Coord?] = Array(repeating: nil, count: FRAME_TSTATES + 100)
-    private var tstatesAddress: [UInt16?] = Array(repeating: nil, count: FRAME_TSTATES + 100)
+    // All mutable state below is owned by the emulation thread. Zoom changes
+    // requested from the UI are applied through VirtualMachine.setZoomFactor
+    // on that thread, so the hot screen path does not need locking.
+    @exclusivity(unchecked) private var lastTCycle: Int = 0
+    @exclusivity(unchecked) private var memoryScreen: Ram
+    @exclusivity(unchecked) private var addressUpdated: [UInt16] = []
+    @exclusivity(unchecked) private var currentBorderData: BorderData
+    @exclusivity(unchecked) private var previousBorderColor: PixelData = kWhiteColor
+    @exclusivity(unchecked) private var floatDataTable: [UInt16?] = Array(repeating: nil, count: SCANLINE_TSTATES * SCANLINES_BITMAP)
+    @exclusivity(unchecked) private var borderEvents: [BorderEvent] = []
+    @exclusivity(unchecked) private var memoryEvents: [MemoryEvent] = []
+    @exclusivity(unchecked) private var borderEventIndex: Int = 0
+    @exclusivity(unchecked) private var memoryEventIndex: Int = 0
     
     public init(zoomFactor: Int) {
         self.zoomFactor = zoomFactor
         
         width = kBaseWidth * zoomFactor
-        height = width * 3 / 4
+        height = kBaseHeight * zoomFactor
         
-        buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+        buffer = VmScreen.initBuffer()
         
         memoryScreen = Ram(base_address: 16384, block_size: 0x1B00)
         currentBorderData = BorderData(color: kWhiteColor, tCycle: 0)
@@ -97,34 +114,69 @@ final class VmScreen: NSObject {
         super.init()
         
         fillFloatingDataTable()
-        fillTStatesTables()
+        fillScreenEventTables()
     }
     
     final func setZoomFactor(zoomFactor: Int) {
         if self.zoomFactor != zoomFactor {
             self.zoomFactor = zoomFactor
-            
+
             width = kBaseWidth * zoomFactor
-            height = width * 3 / 4
-            
-            buffer = VmScreen.initBuffer(zoomFactor: zoomFactor)
+            height = kBaseHeight * zoomFactor
         }
     }
     
+    final func snapshot() -> (buffer: [PixelData], width: Int, height: Int) {
+        return (buffer, kBaseWidth, kBaseHeight)
+    }
+
     final func step(tCycle: Int) {
-        for i in self.lastTCycle...tCycle {
-            processTCycle(tCycle: i)
+        if lastTCycle <= tCycle {
+            while borderEventIndex < borderEvents.count,
+                  borderEvents[borderEventIndex].tCycle <= tCycle {
+                let event = borderEvents[borderEventIndex]
+                updateBorderData(coord: event.coord, tCycle: event.tCycle)
+                borderEventIndex += 1
+            }
+
+            while memoryEventIndex < memoryEvents.count,
+                  memoryEvents[memoryEventIndex].tCycle <= tCycle {
+                let event = memoryEvents[memoryEventIndex]
+                let newValue = memory.readNoContention(event.address)
+                let newAttribute = memory.readNoContention(event.attributeAddress)
+
+                saveByteIntoBuffer(address: event.address, byte: newValue)
+                saveByteIntoBuffer(address: event.attributeAddress, byte: newAttribute)
+                memoryEventIndex += 1
+            }
         }
-        
-        self.lastTCycle = tCycle + 1
-        self.lastTCycle = (self.lastTCycle > FRAME_TSTATES ? self.lastTCycle - FRAME_TSTATES : self.lastTCycle)
+
+        lastTCycle = tCycle + 1
+        if lastTCycle > FRAME_TSTATES {
+            lastTCycle -= FRAME_TSTATES
+            resetEventCursors(from: lastTCycle)
+        }
+    }
+
+    private func resetEventCursors(from tCycle: Int) {
+        borderEventIndex = 0
+        while borderEventIndex < borderEvents.count,
+              borderEvents[borderEventIndex].tCycle < tCycle {
+            borderEventIndex += 1
+        }
+
+        memoryEventIndex = 0
+        while memoryEventIndex < memoryEvents.count,
+              memoryEvents[memoryEventIndex].tCycle < tCycle {
+            memoryEventIndex += 1
+        }
     }
     
     final func updateFlashing() {
         for i in 0..<0x300 {
             addressUpdated.append(0x5800 + UInt16(i))
         }
-        
+
         changed = true
     }
     
@@ -134,9 +186,14 @@ final class VmScreen: NSObject {
         changed = true
     }
     
-    final func updateScreenBuffer() {
+    final func updateScreenBufferIfNeeded() -> Bool {
+        guard changed else {
+            return false
+        }
+
         updateBitmap()
         changed = false
+        return true
     }
     
     private func updateScreenBufferAt(_ address: UInt16) {
@@ -209,15 +266,11 @@ final class VmScreen: NSObject {
     }
 
     private func getBufferIndex(_ coord: Coord) -> Int {
-        return coord.y * zoomFactor * width + coord.x * zoomFactor
+        return coord.y * kBaseWidth + coord.x
     }
     
     private func setBuffer(atIndex index: Int, withPixelData pixelData: PixelData) {
-        for i in 0 ..< zoomFactor {
-            for j in 0 ..< zoomFactor {
-                buffer[index + i + j * width] = pixelData
-            }
-        }
+        buffer[index] = pixelData
     }
     
     static func getAttribute(_ value: UInt8) -> Attribute {
@@ -228,11 +281,8 @@ final class VmScreen: NSObject {
         )
     }
     
-    private static func initBuffer(zoomFactor: Int) -> [PixelData] {
-        let width = kBaseWidth * zoomFactor
-        let height = width * 3 / 4
-        
-        return [PixelData](repeating: kWhiteColor, count: width * height)
+    private static func initBuffer() -> [PixelData] {
+        return [PixelData](repeating: kWhiteColor, count: kBaseWidth * kBaseHeight)
     }
     
     private func getMemoryAddress(tCycle: Int) -> UInt16? {
@@ -266,24 +316,6 @@ final class VmScreen: NSObject {
         return UInt16(0x5800 + coord.x + (coord.y / 8) * 32)
     }
 
-    private func processTCycle(tCycle: Int) {
-        if let coord = borderCoord[tCycle] {
-            updateBorderData(coord: coord, tCycle: tCycle)
-        }
-        
-        guard let address = tstatesAddress[tCycle] else {
-            return
-        }
-
-        let attributeAddress = getAttributeAddress(address)!
-        
-        let newValue = memory.readNoContention(address)
-        let newAttribute = memory.readNoContention(attributeAddress)
-        
-        saveByteIntoBuffer(address: address, byte: newValue)
-        saveByteIntoBuffer(address: attributeAddress, byte: newAttribute)
-    }
-    
     private func updateBorderData(coord: Coord, tCycle: Int) {
         let colorToSet = tCycle < currentBorderData.tCycle ? previousBorderColor : currentBorderData.color
         
@@ -377,10 +409,22 @@ final class VmScreen: NSObject {
         }
     }
     
-    private func fillTStatesTables() {
-        for i in 0 ... FRAME_TSTATES {
-            borderCoord[i] = getBorderXY(tCycle: i)
-            tstatesAddress[i] = getMemoryAddress(tCycle: i)
+    private func fillScreenEventTables() {
+        borderEvents.reserveCapacity(13_824)
+        memoryEvents.reserveCapacity(6_144)
+
+        for tCycle in 0...FRAME_TSTATES {
+            if let coord = getBorderXY(tCycle: tCycle) {
+                borderEvents.append(BorderEvent(tCycle: tCycle, coord: coord))
+            }
+
+            if let address = getMemoryAddress(tCycle: tCycle) {
+                memoryEvents.append(MemoryEvent(
+                    tCycle: tCycle,
+                    address: address,
+                    attributeAddress: getAttributeAddress(address)!
+                ))
+            }
         }
     }
     

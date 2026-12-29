@@ -16,19 +16,19 @@ protocol InternalUlaOperationDelegate {
 }
 
 final class Ula: InternalUlaOperationDelegate {
-    var memory: ULAMemory!
-    var io: ULAIo!
-    var screen: VmScreen
+    @exclusivity(unchecked) var memory: ULAMemory!
+    @exclusivity(unchecked) var io: ULAIo!
+    @exclusivity(unchecked) var screen: VmScreen
     let clock: Clock
     
-    var int_req = false
+    @exclusivity(unchecked) var int_req = false
     
-    private var frames: Int = 0
-    private var key_buffer = [UInt8](repeatElement(0xFF, count: 8))
-    private var audioStreamer: AudioStreamer!
-    private var ioData: UInt8 = 0
-    private var audioEnabled = true
-    private var tapeLevel: Int = 0
+    @exclusivity(unchecked) private var frames: Int = 0
+    @exclusivity(unchecked) private var key_buffer = [UInt8](repeatElement(0xFF, count: 8))
+    @exclusivity(unchecked) private var audioStreamer: AudioStreamer!
+    @exclusivity(unchecked) private var ioData: UInt8 = 0
+    @exclusivity(unchecked) private var audioEnabled = true
+    @exclusivity(unchecked) private var tapeLevel: Int = 0
     
     init(screen: VmScreen, clock: Clock) {
         self.screen = screen
@@ -64,8 +64,7 @@ final class Ula: InternalUlaOperationDelegate {
         if clock.frameTCycles < LAST_ULA_INTERRUPT_TSTATE {
             int_req = true
             
-            if screen.changed {
-                screen.updateScreenBuffer()
+            if screen.updateScreenBufferIfNeeded() {
                 screen_updated = true
             }
         }
