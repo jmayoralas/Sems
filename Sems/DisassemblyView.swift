@@ -167,6 +167,11 @@ final class DisassemblyView: NSView {
         tableView.selectionHighlightStyle = .regular
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         
+        // Explicit spacing for consistency with MemoryView (the NSTableView
+        // default on this SDK is (17, 0), which would widen these 4 columns
+        // by ~68pt; they fit either way).
+        tableView.intercellSpacing = NSSize(width: 3, height: 2)
+        
         let gutter = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(DisassemblyView.gutterColumnID))
         gutter.title = ""
         gutter.width = 24

@@ -151,12 +151,19 @@ final class MemoryView: NSView {
         tableView.selectionHighlightStyle = .regular
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         
-        // Column widths leave room for the content plus the default 3pt
-        // intercell spacing and the cell insets: two 11pt monospaced digits
+        // Explicit intercell spacing: NSTableView's default on this SDK is
+        // (17, 0), which added ~306pt across the 18 columns and pushed the
+        // 0F/ASCII columns out of the panel (real bug). With 3pt the table
+        // totals ~586pt: all byte columns + ASCII fit the ~655pt panel at
+        // 1000x700; at the 900x600 minimum (~553pt clip) the horizontal
+        // scroller kicks in.
+        tableView.intercellSpacing = NSSize(width: 3, height: 2)
+        
+        // Column widths leave room for the content plus the 3pt intercell
+        // spacing above and the cell insets: two 11pt monospaced digits
         // (~13.2pt) need 22pt byte columns (22 - 3 - 2x1pt insets = 17pt),
-        // and the headers "Address"/"ASCII" must not truncate. Total 532pt
-        // fits the left panel (~570pt at the 900x600 minimum window, less
-        // the vertical scroller); the horizontal scroller is a fallback.
+        // and the headers "Address"/"ASCII" must not truncate. Columns sum
+        // to 532pt; with 18x3pt spacing the table is ~586pt.
         let address = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(MemoryView.addressColumnID))
         address.title = "Address"
         address.width = 60
