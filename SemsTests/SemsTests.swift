@@ -724,6 +724,15 @@ class SemsTests: XCTestCase {
         XCTAssertNil(DebuggerSession.parseAddress("$12345"))
     }
     
+    func testDisassemblyFormatAddress() {
+        XCTAssertEqual(DisassemblyView.formatAddress(0x0000), "$0000")
+        XCTAssertEqual(DisassemblyView.formatAddress(0x000F), "$000F")
+        XCTAssertEqual(DisassemblyView.formatAddress(0x00FF), "$00FF")
+        XCTAssertEqual(DisassemblyView.formatAddress(0x1234), "$1234")
+        XCTAssertEqual(DisassemblyView.formatAddress(0xABCD), "$ABCD")
+        XCTAssertEqual(DisassemblyView.formatAddress(0xFFFF), "$FFFF")
+    }
+    
     func testDebuggerSessionBreakpoints() {
         ula.toggleAudio()
         

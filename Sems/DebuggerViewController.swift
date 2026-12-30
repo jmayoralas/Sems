@@ -2,10 +2,11 @@
 //  DebuggerViewController.swift
 //  Sems
 //
-//  Debugger UI (phase 4): programmatic Auto Layout view controller driven by
-//  a DebuggerSession. Shows execution controls, a status bar, a register /
-//  status panel with editing, and placeholder containers reserved for the
-//  disassembler (phase 5) and the memory viewer (phase 6).
+//  Debugger UI (phases 4-5): programmatic Auto Layout view controller driven
+//  by a DebuggerSession. Shows execution controls, a status bar, the
+//  synchronized disassembly table (phase 5), a register / status panel with
+//  editing, and a placeholder container reserved for the memory viewer
+//  (phase 6).
 //
 
 import Cocoa
@@ -38,8 +39,8 @@ class DebuggerViewController: NSViewController {
     private var statusValueLabels = [String: NSTextField]()
     private var flagLabels = [String: NSTextField]()
     
-    // Placeholders for the following phases
-    private var disassemblyPlaceholder: NSView!
+    // Disassembly table (phase 5) and placeholder for the memory viewer (phase 6)
+    private var disassemblyView: DisassemblyView!
     private var memoryPlaceholder: NSView!
     
     // Editing state
@@ -174,15 +175,16 @@ class DebuggerViewController: NSViewController {
         area.orientation = .horizontal
         area.spacing = 10
         
-        // Left: disassembly (phase 5) + memory (phase 6) placeholders
+        // Left: disassembly table (phase 5) + memory viewer placeholder (phase 6)
         let leftStack = NSStackView()
         leftStack.orientation = .vertical
         leftStack.spacing = 10
         leftStack.distribution = .fillEqually
         
-        disassemblyPlaceholder = makePlaceholder(title: "Disassembly (phase 5)")
+        disassemblyView = DisassemblyView()
+        wireDisassemblyView()
         memoryPlaceholder = makePlaceholder(title: "Memory (phase 6)")
-        leftStack.addArrangedSubview(disassemblyPlaceholder)
+        leftStack.addArrangedSubview(disassemblyView)
         leftStack.addArrangedSubview(memoryPlaceholder)
         
         area.addArrangedSubview(leftStack)
@@ -194,6 +196,27 @@ class DebuggerViewController: NSViewController {
         registerPanel.widthAnchor.constraint(equalToConstant: 300).isActive = true
         
         return area
+    }
+    
+    // Wires the disassembly table's user actions to the session. The view
+    // controller owns the view, and the view retains the closures, so self
+    // is captured weakly to avoid a retain cycle.
+    private func wireDisassemblyView() {
+        disassemblyView.onToggleBreakpoint = { [weak self] address in
+            self?.session.toggleBreakpoint(at: address)
+        }
+        disassemblyView.onRunToCursor = { [weak self] address in
+            self?.session.runToAddress(address)
+        }
+        disassemblyView.onGoToAddress = { [weak self] address in
+            self?.session.goToAddress(address)
+        }
+        disassemblyView.onFollowPC = { [weak self] in
+            self?.session.followPC()
+        }
+        disassemblyView.onInvalidAddress = { [weak self] _ in
+            self?.showAddressError()
+        }
     }
     
     private func makePlaceholder(title: String) -> NSView {
@@ -374,6 +397,10 @@ class DebuggerViewController: NSViewController {
             statusLabel.stringValue = "Running"
         }
         
+        // Disassembly window: reload the rows and reflect the follow-PC state
+        disassemblyView.reload(session.disassemblyRows, pc: session.cpuState?.pc, followsPC: session.followsPC)
+        disassemblyView.updateFollowPCState(session.followsPC)
+        
         guard let state = session.cpuState else {
             pcLabel.stringValue = "PC: --"
             cyclesLabel.stringValue = "T: --"
@@ -522,6 +549,16 @@ class DebuggerViewController: NSViewController {
         DebuggerSupport.presentWarning(
             message: "Invalid register value",
             informative: "Enter 1-4 hex digits (an optional $ prefix is allowed).",
+            in: self.view.window
+        )
+    }
+    
+    // Non-modal error feedback for an invalid "Go to" address. The view is
+    // left unchanged so the user can correct the field and try again.
+    private func showAddressError() {
+        DebuggerSupport.presentWarning(
+            message: "Invalid address",
+            informative: "Enter 1-4 hex digits (an optional $ or 0x prefix is allowed).",
             in: self.view.window
         )
     }

@@ -65,4 +65,67 @@ enum DebuggerSupport {
         }
     }
     
+    // MARK: Table cells
+    
+    // Builds a non-editable monospaced label configured for a table cell
+    // (used by the disassembly and memory tables).
+    static func makeLabelCell(font: NSFont) -> (NSTableCellView, NSTextField) {
+        let cell = NSTableCellView()
+        let textField = NSTextField(labelWithString: "")
+        textField.font = font
+        textField.translatesAutoresizingMaskIntoConstraints = false
+        cell.textField = textField
+        cell.addSubview(textField)
+        NSLayoutConstraint.activate([
+            textField.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            textField.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return (cell, textField)
+    }
+}
+
+// MARK: - Go to address
+
+// Shared "Go to address" field + Go button for the debugger views: parses
+// with DebuggerSession.parseAddress; on success invokes `onGo` and clears the
+// field; on invalid input invokes `onInvalid` with the raw text. The owning
+// view must retain the controller (the field/button reference it as their
+// target).
+final class GoToAddressController: NSObject {
+    let field: NSTextField
+    let button: NSButton
+    
+    var onGo: ((UInt16) -> Void)?
+    var onInvalid: ((String) -> Void)?
+    
+    init(fieldWidth: CGFloat, font: NSFont, buttonControlSize: NSControl.ControlSize = .regular) {
+        field = NSTextField()
+        field.font = font
+        field.placeholderString = "$1234"
+        field.isBezeled = true
+        field.bezelStyle = .squareBezel
+        field.widthAnchor.constraint(equalToConstant: fieldWidth).isActive = true
+        
+        button = NSButton(title: "Go", target: nil, action: nil)
+        super.init()
+        
+        button.bezelStyle = .rounded
+        button.controlSize = buttonControlSize
+        button.target = self
+        button.action = #selector(goClicked)
+        
+        field.target = self
+        field.action = #selector(goClicked)
+    }
+    
+    @objc private func goClicked() {
+        guard let address = DebuggerSession.parseAddress(field.stringValue) else {
+            onInvalid?(field.stringValue)
+            return
+        }
+        
+        onGo?(address)
+        field.stringValue = ""
+    }
 }
