@@ -666,6 +666,73 @@ class SemsTests: XCTestCase {
         // the VM is left paused at the end
     }
     
+    func testDebuggerSessionStepChangeTracking() {
+        ula.toggleAudio()
+        
+        // 0x8000: ld bc,$1234 ; 0x8003: nop ; 0x9000: scf
+        write(data: [0x01, 0x34, 0x12, 0x00], atAddress: 0x8000, inBus: bus)
+        write(data: [0x37], atAddress: 0x9000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        
+        vm.run()
+        session.activate()
+        XCTAssertTrue(waitFor({ session.isPaused && session.cpuState != nil }))
+        
+        // the initial (user) pause is not a step: the sets start empty
+        XCTAssertTrue(session.changedRegisters.isEmpty)
+        XCTAssertTrue(session.changedFlags.isEmpty)
+        
+        // step 1: ld bc,$1234 -> BC, PC and R change; AF/DE/SP do not
+        session.step()
+        XCTAssertTrue(waitFor({ session.pauseReason == .step && session.cpuState?.pc == 0x8003 }))
+        
+        XCTAssertTrue(session.changedRegisters.contains("BC"))
+        XCTAssertTrue(session.changedRegisters.contains("PC"))
+        XCTAssertTrue(session.changedRegisters.contains("R"))
+        XCTAssertFalse(session.changedRegisters.contains("AF"))
+        XCTAssertFalse(session.changedRegisters.contains("DE"))
+        XCTAssertFalse(session.changedRegisters.contains("SP"))
+        // ld does not touch the flags
+        XCTAssertTrue(session.changedFlags.isEmpty)
+        
+        // step 2: nop -> BC leaves the set (recomputed from scratch)
+        session.step()
+        XCTAssertTrue(waitFor({ session.cpuState?.pc == 0x8004 }))
+        XCTAssertFalse(session.changedRegisters.contains("BC"))
+        XCTAssertTrue(session.changedRegisters.contains("PC"))
+        
+        // flag change: scf with a known AF=$0000 -> only the carry bit flips
+        guard var state = session.cpuState else {
+            XCTFail("no CPU snapshot")
+            return
+        }
+        state.af = 0x0000
+        state.pc = 0x9000
+        session.setCpuState(state)
+        // setCpuState is not a step: it clears the sets
+        XCTAssertTrue(session.changedRegisters.isEmpty)
+        XCTAssertTrue(session.changedFlags.isEmpty)
+        
+        session.step()
+        XCTAssertTrue(waitFor({ session.cpuState?.pc == 0x9001 }))
+        XCTAssertEqual(session.changedFlags, ["C"])
+        XCTAssertTrue(session.changedRegisters.contains("AF"))
+        
+        // resume clears the sets; a following user pause leaves them empty
+        session.resume()
+        XCTAssertTrue(session.changedRegisters.isEmpty)
+        XCTAssertTrue(session.changedFlags.isEmpty)
+        
+        session.pause()
+        XCTAssertTrue(waitFor({ session.isPaused && session.pauseReason == .user }))
+        XCTAssertTrue(session.changedRegisters.isEmpty)
+        XCTAssertTrue(session.changedFlags.isEmpty)
+        
+        // the VM is left paused at the end
+    }
+    
     func testDebuggerSessionNavigation() {
         ula.toggleAudio()
         

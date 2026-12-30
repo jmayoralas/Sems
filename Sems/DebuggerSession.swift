@@ -45,6 +45,13 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
     private(set) var followsPC = true
     private(set) var disassemblyRows = [DisassemblyRow]()
     
+    // Registers/flags whose value changed during the last .step pause (UI
+    // register names plus the status labels; flag names are the F bit
+    // labels). Empty for any other pause and after resume/reset/edit; the
+    // next step recomputes them from scratch. The UI paints them red.
+    private(set) var changedRegisters = Set<String>()
+    private(set) var changedFlags = Set<String>()
+    
     // MARK: Private state
     
     private let disassemblyWindowCount: Int
@@ -65,6 +72,9 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
     // be running (run()) or already paused: the pause request only takes
     // effect at an instruction boundary of the run loop.
     func activate() {
+        // A fresh activation is not a step: start with empty change sets
+        clearStepChangeTracking()
+        
         guard let vm = virtualMachine else {
             return
         }
@@ -108,6 +118,7 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         
         isPaused = false
         pauseReason = nil
+        clearStepChangeTracking()
         
         notifyChange()
     }
@@ -124,10 +135,20 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
             temporaryBreakpointAddress = nil
         }
         
+        // The changed-state tracking compares the snapshot from before the
+        // refresh with the new one; only a .step pause fills it.
+        let previousState = cpuState
+        
         pauseReason = reason
         isPaused = true
         refreshSnapshot()
         refreshDisassembly()
+        
+        var isStep = false
+        if case .step = reason {
+            isStep = true
+        }
+        updateChangedState(previous: previousState, current: cpuState, isStep: isStep)
         
         notifyChange()
     }
@@ -151,6 +172,7 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         vm.resume()
         isPaused = false
         pauseReason = nil
+        clearStepChangeTracking()
         
         notifyChange()
     }
@@ -180,6 +202,8 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         refreshSnapshot()
         refreshDisassembly()
         
+        clearStepChangeTracking()
+        
         notifyChange()
     }
     
@@ -204,6 +228,7 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         vm.resume()
         isPaused = false
         pauseReason = nil
+        clearStepChangeTracking()
         
         notifyChange()
     }
@@ -223,6 +248,8 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         vm.debugSetCpuState(state)
         refreshSnapshot()
         refreshDisassembly()
+        
+        clearStepChangeTracking()
         
         notifyChange()
     }
@@ -251,6 +278,8 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         
         vm.debugWriteMemory(address, value: value)
         refreshDisassembly()
+        
+        clearStepChangeTracking()
         
         notifyChange()
         return true
@@ -376,6 +405,66 @@ final class DebuggerSession: VirtualMachineDebugDelegate {
         }
         
         refreshDisassembly()
+    }
+    
+    // Clears the last-step change tracking (any non-step event or mutation).
+    private func clearStepChangeTracking() {
+        changedRegisters = []
+        changedFlags = []
+    }
+    
+    // Fills or clears the changed-state sets. Only a .step pause compares the
+    // previous and current snapshots; every other pause clears them (callers
+    // clear them too on resume/reset/edits), so the highlight always
+    // reflects exactly the last step.
+    private func updateChangedState(previous: CpuDebugState?, current: CpuDebugState?, isStep: Bool) {
+        guard isStep, let previous = previous, let current = current else {
+            clearStepChangeTracking()
+            return
+        }
+        
+        var registers = Set<String>()
+        func markIfChanged<T: Equatable>(_ name: String, _ oldValue: T, _ newValue: T) {
+            if oldValue != newValue {
+                registers.insert(name)
+            }
+        }
+        
+        markIfChanged("AF", previous.af, current.af)
+        markIfChanged("BC", previous.bc, current.bc)
+        markIfChanged("DE", previous.de, current.de)
+        markIfChanged("HL", previous.hl, current.hl)
+        markIfChanged("AF'", previous.afAlt, current.afAlt)
+        markIfChanged("BC'", previous.bcAlt, current.bcAlt)
+        markIfChanged("DE'", previous.deAlt, current.deAlt)
+        markIfChanged("HL'", previous.hlAlt, current.hlAlt)
+        markIfChanged("IX", previous.ix, current.ix)
+        markIfChanged("IY", previous.iy, current.iy)
+        markIfChanged("SP", previous.sp, current.sp)
+        markIfChanged("PC", previous.pc, current.pc)
+        markIfChanged("I", previous.i, current.i)
+        markIfChanged("R", previous.r, current.r)
+        markIfChanged("IFF1", previous.iff1, current.iff1)
+        markIfChanged("IFF2", previous.iff2, current.iff2)
+        markIfChanged("IM", previous.interruptMode, current.interruptMode)
+        markIfChanged("HALT", previous.halted, current.halted)
+        markIfChanged("EI pending", previous.pendingExecution, current.pendingExecution)
+        changedRegisters = registers
+        
+        // Flags: only when the F register changed (the low byte of AF), mark
+        // the bits that actually flipped.
+        var flags = Set<String>()
+        let oldF = UInt8(truncatingIfNeeded: previous.af)
+        let newF = UInt8(truncatingIfNeeded: current.af)
+        if oldF != newF {
+            for (index, name) in DebuggerSupport.flagNames.enumerated() {
+                let shift = UInt8(7 - index)
+                if (oldF >> shift) & 1 != (newF >> shift) & 1 {
+                    flags.insert(name)
+                }
+            }
+        }
+        changedFlags = flags
     }
     
     private func notifyChange() {

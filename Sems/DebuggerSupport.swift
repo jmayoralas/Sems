@@ -46,6 +46,12 @@ enum DebuggerSupport {
         return value
     }
     
+    // MARK: Flag names
+    
+    // Names of the F bits, bit 7 down to 0 (the order used by the debugger UI
+    // flag labels and by the session's step change tracking).
+    static let flagNames = ["S", "Z", "5", "H", "3", "P/V", "N", "C"]
+    
     // MARK: Alerts
     
     // Non-modal error feedback: presents a warning alert as a sheet on

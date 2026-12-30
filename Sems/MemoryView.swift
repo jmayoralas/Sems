@@ -41,7 +41,9 @@ final class MemoryView: NSView {
     private var jumpButtons = [NSButton]()
     
     private let monospacedFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-    private let changedByteColor = NSColor.systemYellow.withAlphaComponent(0.4)
+    // Red highlight of the bytes changed by the last snapshot (recomputed on
+    // every paused refresh; bytes that stop changing go back to normal).
+    private let changedByteColor = NSColor.systemRed.withAlphaComponent(0.45)
     
     // Snapshot shown by the table (nil until the first paused refresh).
     private var currentBytes: [UInt8]?

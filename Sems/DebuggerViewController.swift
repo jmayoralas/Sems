@@ -17,7 +17,6 @@ class DebuggerViewController: NSViewController {
     private static let sixteenBitRegisters = ["AF", "BC", "DE", "HL", "AF'", "BC'", "DE'", "HL'", "IX", "IY", "SP", "PC"]
     private static let eightBitRegisters = ["I", "R"]
     private static let statusRegisters = ["IFF1", "IFF2", "IM", "HALT", "EI pending"]
-    private static let flagNames = ["S", "Z", "5", "H", "3", "P/V", "N", "C"]
     
     // MARK: Properties
     
@@ -316,8 +315,8 @@ class DebuggerViewController: NSViewController {
         row2.orientation = .horizontal
         row2.spacing = 10
         
-        let firstHalf = DebuggerViewController.flagNames.prefix(4)
-        let secondHalf = DebuggerViewController.flagNames.suffix(4)
+        let firstHalf = DebuggerSupport.flagNames.prefix(4)
+        let secondHalf = DebuggerSupport.flagNames.suffix(4)
         
         for name in firstHalf {
             let label = NSTextField(labelWithString: "\(name):0")
@@ -418,9 +417,11 @@ class DebuggerViewController: NSViewController {
         for (_, field) in registerFields {
             field.stringValue = "--"
             field.isEnabled = false
+            field.textColor = .labelColor
         }
         for (_, label) in statusValueLabels {
             label.stringValue = "--"
+            label.textColor = .labelColor
         }
     }
     
@@ -435,18 +436,24 @@ class DebuggerViewController: NSViewController {
             let digits = DebuggerViewController.eightBitRegisters.contains(name) ? 2 : 4
             field.stringValue = String(format: "%0\(digits)X", Int(value))
             field.isEnabled = isPaused
+            // Red while the value changed in the last step; normal otherwise
+            field.textColor = session.changedRegisters.contains(name) ? .systemRed : .labelColor
         }
     }
     
     private func refreshFlags(_ f: UInt8?) {
         if let f = f {
             let bits = DebuggerViewController.flagBits(f)
-            for (index, name) in DebuggerViewController.flagNames.enumerated() {
-                flagLabels[name]?.stringValue = "\(name):\(bits[index])"
+            for (index, name) in DebuggerSupport.flagNames.enumerated() {
+                let label = flagLabels[name]
+                label?.stringValue = "\(name):\(bits[index])"
+                // Red while the bit changed in the last step; normal otherwise
+                label?.textColor = session.changedFlags.contains(name) ? .systemRed : .labelColor
             }
         } else {
-            for name in DebuggerViewController.flagNames {
+            for name in DebuggerSupport.flagNames {
                 flagLabels[name]?.stringValue = "\(name):0"
+                flagLabels[name]?.textColor = .labelColor
             }
         }
     }
@@ -457,6 +464,10 @@ class DebuggerViewController: NSViewController {
         statusValueLabels["IM"]?.stringValue = state.map { String($0.interruptMode) } ?? "--"
         statusValueLabels["HALT"]?.stringValue = state.map { $0.halted ? "1" : "0" } ?? "--"
         statusValueLabels["EI pending"]?.stringValue = state.map { $0.pendingExecution ? "1" : "0" } ?? "--"
+        
+        for (name, label) in statusValueLabels {
+            label.textColor = session.changedRegisters.contains(name) ? .systemRed : .labelColor
+        }
     }
     
     // MARK: Actions
