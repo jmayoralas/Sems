@@ -38,6 +38,25 @@ private struct UlaUpdateData {
     @objc optional func Z80VMEmulationHalted()
 }
 
+// Reason of a debug pause, delivered to the VirtualMachineDebugDelegate.
+public enum DebugPauseReason: Equatable {
+    // The emulation was paused on user request (requestPause()).
+    case user
+    // The emulation was paused after a single debugger step
+    // (stepOneInstruction()), which executed exactly one instruction.
+    case step
+    // The program counter reached a breakpoint address. The instruction at
+    // that address has not been executed yet.
+    case breakpoint(UInt16)
+}
+
+// Notifies debug pauses. The callback is delivered on the main queue. The
+// existing VirtualMachineStatus delegate (screen refresh / halt) is not
+// affected.
+public protocol VirtualMachineDebugDelegate: AnyObject {
+    func virtualMachineDidPause(reason: DebugPauseReason)
+}
+
 class VirtualMachine: CpuNotifyInternalOperation
 {
     // MARK: Properties
@@ -76,6 +95,30 @@ class VirtualMachine: CpuNotifyInternalOperation
     private let tape: Tape
     private var instantLoad: Bool = false
     
+    // MARK: Debug control state
+    
+    public weak var debugDelegate: VirtualMachineDebugDelegate?
+    
+    // protects all the debug control state below
+    private let debugCondition = NSCondition()
+    // cheap fast-path flag for the run loop: when false, the debug gate is
+    // skipped entirely (no lock, no condition per instruction). Written only
+    // under debugCondition, read plainly by the emulation thread; a stale
+    // read delays a pause/breakpoint check by at most one instruction.
+    @exclusivity(unchecked) private var debugActive = false
+    @exclusivity(unchecked) private var debugPaused = false
+    @exclusivity(unchecked) private var pauseRequested = false
+    // set by stepOneInstruction(): wakes the gate to execute exactly one
+    // instruction; the gate converts it into pendingStepPause
+    @exclusivity(unchecked) private var stepWakeRequested = false
+    // set by the gate when consuming a step wake: the next gate call pauses
+    // again with the .step reason
+    @exclusivity(unchecked) private var pendingStepPause = false
+    // breakpoint address allowed to execute once after a .breakpoint pause
+    // (so resume() runs the instruction at the breakpoint PC)
+    @exclusivity(unchecked) private var skipBreakpointAt: UInt16?
+    @exclusivity(unchecked) private var breakpointAddresses = Set<UInt16>()
+    
     // MARK: Constructor
     public init(bus: Bus16, cpu: Cpu, ula: Ula, clock: Clock, screen: VmScreen) {
         self.clock = clock
@@ -113,6 +156,7 @@ class VirtualMachine: CpuNotifyInternalOperation
         
         queue.async {
             repeat {
+                self.debugGate()
                 self.step()
             } while true
         }
@@ -127,6 +171,216 @@ class VirtualMachine: CpuNotifyInternalOperation
         
         if screen_updated {
             delegate?.Z80VMScreenRefresh?()
+        }
+    }
+    
+    // MARK: Debug control
+    
+    // True while the emulation is paused by the debug gate.
+    public var isPaused: Bool {
+        debugCondition.lock()
+        defer { debugCondition.unlock() }
+        return debugPaused
+    }
+    
+    // Asynchronous pause request: the emulation pauses at the next
+    // instruction boundary and notifies the debug delegate with the .user
+    // reason. No-op while already paused (notifications are not duplicated).
+    public func requestPause() {
+        debugCondition.lock()
+        
+        guard !debugPaused else {
+            debugCondition.unlock()
+            return
+        }
+        
+        pauseRequested = true
+        debugActive = true
+        debugCondition.unlock()
+    }
+    
+    // Resumes the emulation after a pause; it runs until the next pause
+    // request or breakpoint. No-op while running.
+    public func resume() {
+        debugCondition.lock()
+        
+        guard debugPaused else {
+            debugCondition.unlock()
+            return
+        }
+        
+        debugPaused = false
+        refreshDebugActive()
+        debugCondition.broadcast()
+        debugCondition.unlock()
+    }
+    
+    // Executes exactly one instruction; only valid while paused. The
+    // emulation pauses again with the .step reason after the instruction.
+    // No-op while running.
+    public func stepOneInstruction() {
+        debugCondition.lock()
+        
+        guard debugPaused else {
+            debugCondition.unlock()
+            return
+        }
+        
+        // the stepped instruction executes even if it sits at a breakpoint,
+        // so any pending breakpoint skip is consumed here
+        skipBreakpointAt = nil
+        stepWakeRequested = true
+        debugPaused = false
+        debugCondition.broadcast()
+        debugCondition.unlock()
+    }
+    
+    public func setBreakpoint(at address: UInt16) {
+        debugCondition.lock()
+        breakpointAddresses.insert(address)
+        debugActive = true
+        debugCondition.unlock()
+    }
+    
+    public func removeBreakpoint(at address: UInt16) {
+        debugCondition.lock()
+        breakpointAddresses.remove(address)
+        
+        if skipBreakpointAt == address {
+            skipBreakpointAt = nil
+        }
+        
+        refreshDebugActive()
+        debugCondition.unlock()
+    }
+    
+    // Toggles the breakpoint at `address`; returns true if the breakpoint is
+    // set after the toggle.
+    public func toggleBreakpoint(at address: UInt16) -> Bool {
+        debugCondition.lock()
+        
+        if breakpointAddresses.contains(address) {
+            breakpointAddresses.remove(address)
+            
+            if skipBreakpointAt == address {
+                skipBreakpointAt = nil
+            }
+            
+            refreshDebugActive()
+            debugCondition.unlock()
+            return false
+        } else {
+            breakpointAddresses.insert(address)
+            debugActive = true
+            debugCondition.unlock()
+            return true
+        }
+    }
+    
+    public func clearBreakpoints() {
+        debugCondition.lock()
+        breakpointAddresses.removeAll()
+        skipBreakpointAt = nil
+        refreshDebugActive()
+        debugCondition.unlock()
+    }
+    
+    public func breakpoints() -> Set<UInt16> {
+        debugCondition.lock()
+        defer { debugCondition.unlock() }
+        return breakpointAddresses
+    }
+    
+    // Debug gate for the run loop: called before each instruction. With the
+    // debugger inactive it is a single flag check (no lock, no condition).
+    // Otherwise it pauses the emulation thread (blocked on the condition, no
+    // spinning) until resumed or stepped, honouring pause requests and
+    // breakpoints at instruction boundaries.
+    private func debugGate() {
+        guard debugActive else {
+            return
+        }
+        
+        debugCondition.lock()
+        
+        while true {
+            // a step wake has priority: execute exactly this instruction;
+            // the next gate call pauses again with .step
+            if stepWakeRequested {
+                stepWakeRequested = false
+                pendingStepPause = true
+                debugCondition.unlock()
+                return
+            }
+            
+            // wait while paused (resume/step wakes us)
+            while debugPaused {
+                debugCondition.wait()
+            }
+            
+            // after a debugger step, pause again with .step
+            if pendingStepPause {
+                pendingStepPause = false
+                pauseAndWait(reason: .step)
+                continue
+            }
+            
+            // honour an asynchronous pause request
+            if pauseRequested {
+                pauseRequested = false
+                pauseAndWait(reason: .user)
+                continue
+            }
+            
+            let pc = cpu.getInternalRegisters().pc
+            
+            // resume after a .breakpoint pause: the instruction at the
+            // breakpoint address executes once
+            if let skipAddress = skipBreakpointAt, pc == skipAddress {
+                skipBreakpointAt = nil
+                debugCondition.unlock()
+                return
+            }
+            
+            // breakpoint at the current PC: pause before executing it
+            if breakpointAddresses.contains(pc) {
+                skipBreakpointAt = pc
+                pauseAndWait(reason: .breakpoint(pc))
+                continue
+            }
+            
+            // no pause: execute this instruction
+            debugCondition.unlock()
+            return
+        }
+    }
+    
+    // Pauses the emulation, notifies the delegate and blocks until resumed or
+    // stepped. Must be called with debugCondition held: the helper releases
+    // the lock around the notification (delivered on the main queue) and
+    // re-acquires it before waiting.
+    private func pauseAndWait(reason: DebugPauseReason) {
+        debugPaused = true
+        let delegate = debugDelegate
+        debugCondition.unlock()
+        notifyDidPause(reason: reason, delegate: delegate)
+        debugCondition.lock()
+        while debugPaused {
+            debugCondition.wait()
+        }
+    }
+    
+    // Recomputes the run-loop fast-path flag; must be called with
+    // debugCondition held.
+    private func refreshDebugActive() {
+        debugActive = !breakpointAddresses.isEmpty || pauseRequested || debugPaused
+    }
+    
+    // Delivers a pause notification on the main queue (called without the
+    // debug lock held).
+    private func notifyDidPause(reason: DebugPauseReason, delegate: VirtualMachineDebugDelegate?) {
+        DispatchQueue.main.async {
+            delegate?.virtualMachineDidPause(reason: reason)
         }
     }
 
@@ -200,6 +454,43 @@ class VirtualMachine: CpuNotifyInternalOperation
     
     public func dumpMemoryFromAddress(_ fromAddress: Int, toAddress: Int) -> [UInt8] {
         return bus.dumpFromAddress(fromAddress, count: toAddress - fromAddress + 1)
+    }
+    
+    // MARK: Debug memory access
+    
+    // Debug memory access. Only valid while the emulation is paused: they
+    // read and write memory without any effect on the clock (no contention)
+    // nor on the ULA/audio delegates, so inspecting memory never alters
+    // timing.
+    public func debugReadMemory(_ address: UInt16) -> UInt8 {
+        return bus.debugRead(address)
+    }
+    
+    public func debugWriteMemory(_ address: UInt16, value: UInt8) {
+        bus.debugWrite(address, value: value)
+    }
+    
+    public func debugReadMemoryBlock(from address: UInt16, count: Int) -> [UInt8] {
+        return bus.debugReadBlock(from: address, count: count)
+    }
+    
+    // MARK: Debug CPU access
+    
+    // CPU state access. Reading or writing the CPU state is only valid while
+    // the emulation is paused.
+    public func debugCpuState() -> CpuDebugState {
+        return cpu.getDebugState()
+    }
+    
+    public func debugSetCpuState(_ state: CpuDebugState) {
+        cpu.setDebugState(state)
+    }
+    
+    // Frame T-cycle count of the emulation clock (e.g. for a status bar).
+    // Same contract as getTCycle(): reading it is safe at any time, but the
+    // value is only meaningful while the emulation is paused.
+    public func debugFrameTCycles() -> Int {
+        return clock.frameTCycles
     }
     
     public func toggleWarp() {

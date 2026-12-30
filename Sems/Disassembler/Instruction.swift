@@ -15,6 +15,19 @@ class Instruction {
     var caption: String!
     
     private var params: [UInt8] = []
+    // absolute destination of relative jumps (DJNZ, JR, JR cc), displayed
+    // instead of the raw displacement byte
+    private var relativeJumpTarget: UInt16?
+    // raw bytes of the instruction as fetched from memory
+    private var rawBytes: [UInt8] = []
+    
+    func setRelativeJumpTarget(_ target: UInt16) {
+        relativeJumpTarget = target
+    }
+    
+    func setRawBytes(_ bytes: [UInt8]) {
+        rawBytes = bytes
+    }
     
     func toString() -> String {
         return String(format: self.caption, paramsToString())
@@ -27,14 +40,6 @@ class Instruction {
     func addOpcodeByte(byte: UInt8) {
         bytes.append(byte)
         opcode = byte
-    }
-    
-    private func getParamsString() -> String? {
-        return arrayToString(params)
-    }
-    
-    private func getBytesString() -> String {
-        return arrayToString(bytes)!
     }
     
     private func arrayToString(_ a: [UInt8]) -> String? {
@@ -52,25 +57,24 @@ class Instruction {
     
     func clearParams() {
         self.params.removeAll()
+        self.relativeJumpTarget = nil
     }
     
     func clearBytes() {
         self.bytes.removeAll()
     }
     
+    // raw bytes of the instruction, without repeating the operands
     func dump() -> String {
-        var dump_str = getBytesString()
-        
-        if let params_str = getParamsString() {
-            dump_str.append(" ")
-            dump_str.append(params_str)
-        }
-        
-        return dump_str
+        return arrayToString(rawBytes) ?? ""
     }
     
     private func paramsToString() -> String {
         var data = ""
+        
+        if let target = relativeJumpTarget {
+            return String(format: "$%04X", target)
+        }
         
         guard self.params.count > 0 else {
             return data

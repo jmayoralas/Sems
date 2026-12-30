@@ -8,7 +8,7 @@ The project started as a personal exercise in Swift and is now maintained with a
 modern toolchain: Swift 5 language mode, Swift Package Manager for the CPU
 dependency, and macOS 13.0 as the deployment target.
 
-Current release: **2.5.0**.
+Current release: **2.6.0**.
 
 ## Features
 
@@ -21,7 +21,10 @@ Current release: **2.5.0**.
 - Tape support for TAP and TZX files, with playback controls, a tape block
   selector and instant load for TAP files and TZX files using standard
   loaders.
-- Built-in Z80 debugger with a full disassembler.
+- Built-in Z80 debugger with a full disassembler, live pause/step execution,
+  editable register panel, breakpoints (click, double-click or run to cursor),
+  Go to / Follow PC navigation, 64 KB hex memory viewer/editor and red
+  highlighting of registers and memory changed by each step.
 - Headless debugging harness for tracing CPU/tape/timing behaviour without the
   GUI (see `Tools/HeadlessHarness/README.md`).
 
