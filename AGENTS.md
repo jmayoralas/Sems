@@ -31,11 +31,11 @@ xcodebuild -scheme Sems build
 # Test de la app (testScreenTiming):
 xcodebuild -scheme Sems test
 
-# Suite Z80 (122 tests) — requiere el toolchain de Xcode (el CLT solo no trae XCTest):
+# Suite Z80 — requiere el toolchain de Xcode (el CLT solo no trae XCTest):
 cd JMZeta80 && swift test
 ```
 
-Criterio de "verificado" tras cualquier cambio: `swift test` 122/122 verdes **y** `xcodebuild -scheme Sems build` → BUILD SUCCEEDED.
+Criterio de "verificado" tras cualquier cambio: `swift test` (toda la suite en verde) **y** `xcodebuild -scheme Sems build` → BUILD SUCCEEDED.
 
 ## Flujo de trabajo obligatorio (impuesto por el usuario)
 
@@ -72,7 +72,7 @@ Tools/HeadlessHarness/disasm.sh <mem-file> <startHex> [endHex]
 
 - **Wiring del paquete**: `Sems.xcodeproj` usa `XCLocalSwiftPackageReference` (relativePath `JMZeta80`). JMZeta80 se enlaza **estático** via SwiftPM (no hace falta Embed Frameworks). `PBXProject` REQUIERE `packageReferences` o Xcode ignora el paquete en silencio ("Missing package product"). Las dependencias de producto locales NO llevan atributo `package`.
 - **Timing (auditado y cerrado 2026-12-19)**: ventana de contención `[14335, 57343)` (`Timings48k.swift`), patrón por línea `[6,5,4,3,2,1,0,0]` ×16 + 96 ciclos libres. Coincide **ciclo a ciclo** con la referencia 48K de World of Spectrum, incluidas sus anotaciones de puntos de delay por instrucción (`pc:4, hl:3, hl:1, hl(write):3` para RMW; el punto `hl:1` intermedio ES hardware real según la corrección documentada de WOS). `applyIOContention` es la transcripción literal de la tabla WOS "Contended Input/Output" (`N:1 C:3`, `C:1 C:3`, `C:1×4`, `N:4`).
-- **La suite Z80 (122 tests) fija los T-counts base** del modelo (su `TestBus`+`Clock` no modelan contención). Cualquier cambio del modelo de timing exige decidir con el usuario si actualizar expects.
+- **La suite Z80 fija los T-counts base** del modelo (su `TestBus`+`Clock` no modelan contención). Cualquier cambio del modelo de timing exige decidir con el usuario si actualizar expects.
 - **Desviaciones aceptadas documentalmente** (no "bugs" — decisiones del autor):
   - Floating bus `[14339, 57344)` con tabla de 4 slots por grupo de 8T: modelo empírico del autor, WOS solo lo documenta cualitativamente.
   - WOS advierte que las máquinas físicas varían ±1 T-state entre sí: la perfección T-state exacta excede la variación real de hardware.
