@@ -242,6 +242,32 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(inst.toString(), "cp (iy+$FE)")
     }
     
+    func testDebuggerSupportParseHexValue() {
+        // No prefixes (byte values): 1-2 digits
+        XCTAssertEqual(DebuggerSupport.parseHexValue("0", prefixes: [], maxDigits: 2), 0x00)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("f", prefixes: [], maxDigits: 2), 0x0F)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("AB", prefixes: [], maxDigits: 2), 0xAB)
+        XCTAssertEqual(DebuggerSupport.parseHexValue(" ff ", prefixes: [], maxDigits: 2), 0xFF)
+        XCTAssertNil(DebuggerSupport.parseHexValue("", prefixes: [], maxDigits: 2))
+        XCTAssertNil(DebuggerSupport.parseHexValue("123", prefixes: [], maxDigits: 2))
+        XCTAssertNil(DebuggerSupport.parseHexValue("gh", prefixes: [], maxDigits: 2))
+        
+        // "$" prefix only (register values)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("$1234", prefixes: ["$"], maxDigits: 4), 0x1234)
+        XCTAssertNil(DebuggerSupport.parseHexValue("0x12", prefixes: ["$"], maxDigits: 4))
+        XCTAssertNil(DebuggerSupport.parseHexValue("$", prefixes: ["$"], maxDigits: 4))
+        
+        // "$", "0x", "0X" prefixes (addresses)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("$1234", prefixes: ["$", "0x", "0X"], maxDigits: 4), 0x1234)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("0x1234", prefixes: ["$", "0x", "0X"], maxDigits: 4), 0x1234)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("0X1ABc", prefixes: ["$", "0x", "0X"], maxDigits: 4), 0x1ABC)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("1234", prefixes: ["$", "0x", "0X"], maxDigits: 4), 0x1234)
+        XCTAssertEqual(DebuggerSupport.parseHexValue("  $00FF  ", prefixes: ["$", "0x", "0X"], maxDigits: 4), 0x00FF)
+        XCTAssertNil(DebuggerSupport.parseHexValue("0x", prefixes: ["$", "0x", "0X"], maxDigits: 4))
+        XCTAssertNil(DebuggerSupport.parseHexValue("12345", prefixes: ["$", "0x", "0X"], maxDigits: 4))
+        XCTAssertNil(DebuggerSupport.parseHexValue("12 34", prefixes: ["$", "0x", "0X"], maxDigits: 4))
+    }
+    
     // MARK: Debug memory access tests
     
     func testDebugMemoryAccessDoesNotAlterClock() {
@@ -564,6 +590,305 @@ class SemsTests: XCTestCase {
         
         vm.clearBreakpoints()
         XCTAssertEqual(vm.breakpoints(), Set<UInt16>())
+    }
+    
+    // MARK: Debugger session tests
+    
+    func testDebuggerSessionActivateDeactivate() {
+        ula.toggleAudio()
+        
+        // infinite loop at 0x8000: jr $-2 (PC is always 0x8000 at boundaries)
+        write(data: [0x18, 0xFE], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        var changeCount = 0
+        session.onChange = {
+            changeCount += 1
+        }
+        
+        vm.run()
+        session.activate()
+        
+        // the VM pauses and the session publishes the state
+        XCTAssertTrue(waitFor({ session.isPaused && session.cpuState != nil }))
+        XCTAssertEqual(session.cpuState?.pc, 0x8000)
+        XCTAssertEqual(session.pauseReason, .user)
+        XCTAssertGreaterThan(changeCount, 0)
+        
+        // the disassembly window follows the PC
+        XCTAssertTrue(session.followsPC)
+        XCTAssertEqual(session.disassemblyRows.count, 64)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x8000)
+        XCTAssertEqual(session.disassemblyRows.first?.isCurrentPC, true)
+        
+        // deactivate clears breakpoints, unregisters the delegate and resumes
+        session.setBreakpoint(at: 0x8000)
+        XCTAssertTrue(session.isBreakpoint(at: 0x8000))
+        
+        session.deactivate()
+        XCTAssertFalse(session.isPaused)
+        XCTAssertNil(session.pauseReason)
+        XCTAssertEqual(vm.breakpoints(), Set<UInt16>())
+        XCTAssertNil(vm.debugDelegate)
+        
+        // leave the VM paused at the end (the run thread stays blocked)
+        vm.requestPause()
+        XCTAssertTrue(waitFor({ vm.isPaused }))
+    }
+    
+    func testDebuggerSessionStep() {
+        ula.toggleAudio()
+        
+        // ld bc,$1234 at 0x8000 (10 T-states, no contention)
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        
+        vm.run()
+        session.activate()
+        XCTAssertTrue(waitFor({ session.isPaused && session.cpuState != nil }))
+        XCTAssertEqual(session.cpuState?.pc, 0x8000)
+        XCTAssertEqual(session.frameTCycles, 0)
+        
+        // one step: exactly one instruction, the window follows the PC
+        session.step()
+        XCTAssertTrue(waitFor({ session.cpuState?.pc == 0x8003 }))
+        
+        XCTAssertEqual(session.pauseReason, .step)
+        XCTAssertTrue(session.isPaused)
+        XCTAssertEqual(session.cpuState?.bc, 0x1234)
+        XCTAssertEqual(session.frameTCycles, 10)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x8003)
+        XCTAssertEqual(session.disassemblyRows.first?.isCurrentPC, true)
+        
+        // the VM is left paused at the end
+    }
+    
+    func testDebuggerSessionNavigation() {
+        ula.toggleAudio()
+        
+        // 0x8000: ld bc,$1234 ; 0x8003: jr $-2 (loop)
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        write(data: [0x18, 0xFE], atAddress: 0x8003, inBus: bus)
+        cpu.org(0x8000)
+        
+        // deterministic pause: breakpoint at the loop address, before the session
+        vm.setBreakpoint(at: 0x8003)
+        vm.run()
+        XCTAssertTrue(waitFor({ vm.isPaused }))
+        XCTAssertEqual(vm.debugCpuState().pc, 0x8003)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        session.activate()   // already paused: refreshes directly
+        
+        XCTAssertEqual(session.cpuState?.pc, 0x8003)
+        XCTAssertTrue(session.followsPC)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x8003)
+        XCTAssertEqual(session.disassemblyRows.first?.isCurrentPC, true)
+        
+        // manual navigation
+        session.goToAddress(0x8000)
+        XCTAssertFalse(session.followsPC)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x8000)
+        XCTAssertEqual(session.disassemblyRows.first?.asm, "ld bc,$1234")
+        // in manual mode the PC row is highlighted when it falls in the window
+        XCTAssertTrue(session.disassemblyRows.contains { $0.address == 0x8003 && $0.isCurrentPC })
+        
+        // back to follow-PC mode
+        session.followPC()
+        XCTAssertTrue(session.followsPC)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x8003)
+        XCTAssertEqual(session.disassemblyRows.first?.isCurrentPC, true)
+        
+        // the VM is left paused at the end
+    }
+    
+    func testDebuggerSessionParseAddress() {
+        XCTAssertEqual(DebuggerSession.parseAddress("$1234"), 0x1234)
+        XCTAssertEqual(DebuggerSession.parseAddress("0x1234"), 0x1234)
+        XCTAssertEqual(DebuggerSession.parseAddress("0X1ABc"), 0x1ABC)
+        XCTAssertEqual(DebuggerSession.parseAddress("1234"), 0x1234)
+        XCTAssertEqual(DebuggerSession.parseAddress("  $00FF  "), 0x00FF)
+        XCTAssertEqual(DebuggerSession.parseAddress("0"), 0x0000)
+        XCTAssertEqual(DebuggerSession.parseAddress("ffff"), 0xFFFF)
+        
+        XCTAssertNil(DebuggerSession.parseAddress(""))
+        XCTAssertNil(DebuggerSession.parseAddress("   "))
+        XCTAssertNil(DebuggerSession.parseAddress("$"))
+        XCTAssertNil(DebuggerSession.parseAddress("0x"))
+        XCTAssertNil(DebuggerSession.parseAddress("12345"))
+        XCTAssertNil(DebuggerSession.parseAddress("ghij"))
+        XCTAssertNil(DebuggerSession.parseAddress("12 34"))
+        XCTAssertNil(DebuggerSession.parseAddress("$12345"))
+    }
+    
+    func testDebuggerSessionBreakpoints() {
+        ula.toggleAudio()
+        
+        // infinite loop at 0x8000: jr $-2
+        write(data: [0x18, 0xFE], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        
+        vm.run()
+        session.activate()
+        XCTAssertTrue(waitFor({ session.isPaused }))
+        XCTAssertEqual(session.cpuState?.pc, 0x8000)
+        
+        // toggle is reflected in the VM
+        XCTAssertEqual(session.toggleBreakpoint(at: 0x8002), true)
+        XCTAssertTrue(session.isBreakpoint(at: 0x8002))
+        XCTAssertEqual(vm.breakpoints(), [0x8002])
+        
+        XCTAssertEqual(session.toggleBreakpoint(at: 0x8002), false)
+        XCTAssertFalse(session.isBreakpoint(at: 0x8002))
+        XCTAssertEqual(vm.breakpoints(), Set<UInt16>())
+        
+        // set / remove / clear
+        session.setBreakpoint(at: 0x8000)
+        session.setBreakpoint(at: 0x8004)
+        XCTAssertEqual(session.breakpoints(), [0x8000, 0x8004])
+        
+        session.removeBreakpoint(at: 0x8000)
+        XCTAssertEqual(session.breakpoints(), [0x8004])
+        
+        session.clearBreakpoints()
+        XCTAssertEqual(session.breakpoints(), Set<UInt16>())
+        
+        // rows reflect the breakpoint (window at PC=0x8000, follow mode)
+        session.setBreakpoint(at: 0x8000)
+        XCTAssertEqual(session.disassemblyRows.first?.hasBreakpoint, true)
+        
+        // the VM is left paused at the end
+    }
+    
+    func testDebuggerSessionMemory() {
+        ula.toggleAudio()
+        
+        // keep the VM in harmless RAM code (not the ROM) after resuming
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        
+        vm.run()
+        session.activate()
+        XCTAssertTrue(waitFor({ session.isPaused }))
+        
+        // RAM write + read
+        XCTAssertTrue(session.writeMemory(address: 0x8000, value: 0x42))
+        XCTAssertEqual(session.readMemory(from: 0x8000, count: 1), [0x42])
+        
+        // ULA memory
+        XCTAssertTrue(session.writeMemory(address: 0x4000, value: 0xA5))
+        XCTAssertEqual(session.readMemory(from: 0x4000, count: 1), [0xA5])
+        
+        // ROM is not writable
+        XCTAssertFalse(session.writeMemory(address: 0x0000, value: 0x00))
+        XCTAssertFalse(session.writeMemory(address: 0x3FFF, value: 0x00))
+        
+        // readMemory is guarded while not paused
+        session.resume()
+        XCTAssertEqual(session.readMemory(from: 0x8000, count: 4), [UInt8]())
+        
+        // leave the VM paused at the end
+        vm.requestPause()
+        XCTAssertTrue(waitFor({ vm.isPaused }))
+    }
+    
+    func testDebuggerSessionSetCpuState() {
+        ula.toggleAudio()
+        
+        // infinite loop at 0x8000: jr $-2
+        write(data: [0x18, 0xFE], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        
+        vm.run()
+        session.activate()
+        XCTAssertTrue(waitFor({ session.isPaused }))
+        
+        guard var state = session.cpuState else {
+            XCTFail("cpuState should be available while paused")
+            return
+        }
+        
+        state.af = 0xABCD
+        state.bc = 0x1234
+        state.de = 0x5678
+        state.hl = 0x9ABC
+        state.ix = 0xDEF0
+        state.iy = 0x0F0F
+        state.pc = 0x9000
+        state.sp = 0xFFFE
+        session.setCpuState(state)
+        
+        // visible registers updated
+        guard let updated = session.cpuState else {
+            XCTFail("cpuState should be available while paused")
+            return
+        }
+        
+        XCTAssertEqual(updated.af, 0xABCD)
+        XCTAssertEqual(updated.bc, 0x1234)
+        XCTAssertEqual(updated.de, 0x5678)
+        XCTAssertEqual(updated.hl, 0x9ABC)
+        XCTAssertEqual(updated.ix, 0xDEF0)
+        XCTAssertEqual(updated.iy, 0x0F0F)
+        XCTAssertEqual(updated.pc, 0x9000)
+        XCTAssertEqual(updated.sp, 0xFFFE)
+        
+        // the disassembly window follows the new PC (0x9000 = NOP)
+        XCTAssertEqual(session.disassemblyRows.first?.address, 0x9000)
+        XCTAssertEqual(session.disassemblyRows.first?.asm, "nop")
+        
+        // the VM is left paused at the end
+    }
+    
+    func testDebuggerSessionRunToAddress() {
+        ula.toggleAudio()
+        
+        // 0x8000: ld bc,$1234 ; 0x8003: ld de,$5678 ; 0x8006: jr $-2 (loop)
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        write(data: [0x11, 0x78, 0x56], atAddress: 0x8003, inBus: bus)
+        write(data: [0x18, 0xFE], atAddress: 0x8006, inBus: bus)
+        cpu.org(0x8000)
+        
+        // deterministic initial pause at 0x8000 (before the first instruction)
+        vm.requestPause()
+        vm.run()
+        XCTAssertTrue(waitFor({ vm.isPaused }))
+        XCTAssertEqual(vm.debugCpuState().pc, 0x8000)
+        
+        let session = DebuggerSession(virtualMachine: vm)
+        session.activate()   // already paused: refreshes directly
+        XCTAssertEqual(session.cpuState?.pc, 0x8000)
+        
+        // persistent breakpoint at the loop address (must survive runToAddress)
+        session.setBreakpoint(at: 0x8006)
+        
+        // runToAddress(0x8003): no persistent breakpoint there -> temporary one
+        session.runToAddress(0x8003)
+        XCTAssertTrue(waitFor({ session.isPaused && session.cpuState?.pc == 0x8003 }))
+        
+        // paused at the temporary breakpoint address; the temporary is removed
+        XCTAssertEqual(session.pauseReason, .breakpoint(0x8003))
+        XCTAssertFalse(session.isBreakpoint(at: 0x8003))
+        XCTAssertEqual(vm.breakpoints(), [0x8006])    // the persistent one survives
+        XCTAssertEqual(session.cpuState?.bc, 0x1234)  // ld bc executed
+        
+        // runToAddress(0x8006): persistent breakpoint there -> resume, no temporary
+        session.runToAddress(0x8006)
+        XCTAssertTrue(waitFor({ session.isPaused && session.cpuState?.pc == 0x8006 }))
+        
+        XCTAssertEqual(session.pauseReason, .breakpoint(0x8006))
+        XCTAssertEqual(vm.breakpoints(), [0x8006])    // no temporary was added
+        XCTAssertEqual(session.cpuState?.de, 0x5678)  // ld de executed
+        
+        // the VM is left paused at the end
     }
     
     // MARK: Debug test helpers
