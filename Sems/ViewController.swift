@@ -54,7 +54,7 @@ final class ScreenPresentationGate {
     }
 }
 
-class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidation {
+class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidation, NSWindowDelegate {
     private static let minZoomFactor = 1
     private static let maxZoomFactor = 4
     private var zoomFactor = 2
@@ -63,6 +63,10 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     private var windowVisibilityObservers: [NSObjectProtocol] = []
 
     private let open_dialog = NSOpenPanel()
+    
+    // Debugger window (single instance, reused across opens)
+    private var debuggerSession: DebuggerSession?
+    private var debuggerWindowController: NSWindowController?
     
     @IBOutlet weak var screenView: NSImageView!
     
@@ -161,7 +165,20 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     }
     
     // MARK: Keyboard handling
+    
+    // True when the main emulation window is the key window, i.e. when
+    // keyboard events belong to the emulator. When another window is key
+    // (e.g. the debugger), events are returned untouched so its text fields
+    // work and no keystroke leaks into the emulation.
+    private func isEmulationWindowKey() -> Bool {
+        return self.view.window?.isKeyWindow == true
+    }
+    
     private func onKeyDown(theEvent: NSEvent) -> NSEvent? {
+        guard isEmulationWindowKey() else {
+            return theEvent
+        }
+        
         if !theEvent.modifierFlags.contains(NSEvent.ModifierFlags.command) {
             if self.vm.isRunning() {
                 self.vm.keyDown(char: KeyEventHandler.getChar(event: theEvent))
@@ -173,6 +190,10 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     }
     
     private func onKeyUp(theEvent: NSEvent) -> NSEvent? {
+        guard isEmulationWindowKey() else {
+            return theEvent
+        }
+        
         if self.vm.isRunning() {
             self.vm.keyUp(char: KeyEventHandler.getChar(event: theEvent))
             return nil
@@ -181,6 +202,10 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     }
     
     private func onFlagsChanged(theEvent: NSEvent) -> NSEvent? {
+        guard isEmulationWindowKey() else {
+            return theEvent
+        }
+        
         if self.vm.isRunning() {
             self.vm.specialKeyUpdate(special_keys: KeyEventHandler.getSpecialKeys(event: theEvent))
             return nil
@@ -317,11 +342,72 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
     
     // MARK: Menu selectors
     @IBAction func showDebugger(_ sender: AnyObject) {
-        // do some validations here
-        let storyBoard = NSStoryboard(name: "Main", bundle: nil)
-        let debuggerWindowController = storyBoard.instantiateController(withIdentifier: "DebuggerWindowController") as! NSWindowController
-        (debuggerWindowController.contentViewController as! DebuggerViewController).setVM(vm: self.vm)
-        debuggerWindowController.showWindow(sender)
+        // Reuse the existing debugger window when it is still open
+        if let window = debuggerWindowController?.window, window.isVisible {
+            window.makeKeyAndOrderFront(sender)
+            return
+        }
+        
+        // Drop any stale reference from a previously closed session
+        debuggerSession = nil
+        debuggerWindowController = nil
+        
+        // New session + window (the session pauses the VM by default)
+        let session = DebuggerSession(virtualMachine: vm)
+        session.activate()
+        
+        let debuggerViewController = DebuggerViewController(session: session)
+        
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Sems Debugger"
+        window.contentViewController = debuggerViewController
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentMinSize = NSSize(width: 900, height: 600)
+        
+        let windowController = NSWindowController(window: window)
+        
+        debuggerSession = session
+        debuggerWindowController = windowController
+        
+        window.center()
+        window.makeKeyAndOrderFront(sender)
+    }
+    
+    // MARK: NSWindowDelegate
+    
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              let closingController = debuggerWindowController,
+              window === closingController.window else {
+            return
+        }
+        
+        let closingSession = debuggerSession
+        
+        // Stop the VM and clear the breakpoints immediately
+        closingSession?.deactivate()
+        
+        // Release the references once the window's close sequence has
+        // finished, so AppKit does not keep using a deallocated window. Only
+        // clear them if they have not been replaced by a newer session (e.g.
+        // the debugger was reopened right after closing this window).
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else {
+                return
+            }
+            if self.debuggerWindowController === closingController {
+                self.debuggerWindowController = nil
+            }
+            if self.debuggerSession === closingSession {
+                self.debuggerSession = nil
+            }
+        }
     }
 
     @IBAction func loadCustomRom(_ sender: AnyObject) {

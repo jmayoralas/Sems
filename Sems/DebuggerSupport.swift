@@ -46,4 +46,23 @@ enum DebuggerSupport {
         return value
     }
     
+    // MARK: Alerts
+    
+    // Non-modal error feedback: presents a warning alert as a sheet on
+    // `window` when possible, falling back to a modal alert. (NSBeep is not
+    // available in Swift on this SDK, so sheets are the debugger's error
+    // pattern; they are safe inside text-editing delegate callbacks.)
+    static func presentWarning(message: String, informative: String, in window: NSWindow?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = informative
+        
+        if let window = window {
+            alert.beginSheetModal(for: window, completionHandler: nil)
+        } else {
+            alert.runModal()
+        }
+    }
+    
 }

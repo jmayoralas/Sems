@@ -891,6 +891,40 @@ class SemsTests: XCTestCase {
         // the VM is left paused at the end
     }
     
+    // MARK: Debugger pure-helper tests
+    
+    func testDebuggerHelperParseRegisterValue() {
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("$1234", maxDigits: 4), 0x1234)
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("1234", maxDigits: 4), 0x1234)
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("ab", maxDigits: 2), 0xAB)
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("AB", maxDigits: 2), 0xAB)
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("  fF  ", maxDigits: 2), 0xFF)
+        XCTAssertEqual(DebuggerViewController.parseRegisterValue("0", maxDigits: 4), 0x0000)
+        
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("", maxDigits: 4))
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("$", maxDigits: 4))
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("12345", maxDigits: 4))
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("FFF", maxDigits: 2))
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("gh", maxDigits: 2))
+        XCTAssertNil(DebuggerViewController.parseRegisterValue("0x12", maxDigits: 4))
+    }
+    
+    func testDebuggerHelperFlagBits() {
+        // F = 0xCB = 0b11001011 -> S Z 5 H 3 P/V N C = 1 1 0 0 1 0 1 1
+        XCTAssertEqual(DebuggerViewController.flagBits(0xCB), [1, 1, 0, 0, 1, 0, 1, 1])
+        XCTAssertEqual(DebuggerViewController.flagBits(0x00), [0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(DebuggerViewController.flagBits(0xFF), [1, 1, 1, 1, 1, 1, 1, 1])
+        XCTAssertEqual(DebuggerViewController.flagBits(0x01), [0, 0, 0, 0, 0, 0, 0, 1])
+        XCTAssertEqual(DebuggerViewController.flagBits(0x80), [1, 0, 0, 0, 0, 0, 0, 0])
+    }
+    
+    func testDebuggerHelperDescribePauseReason() {
+        XCTAssertEqual(DebuggerViewController.describePauseReason(.user), "Paused")
+        XCTAssertEqual(DebuggerViewController.describePauseReason(.step), "Paused (step)")
+        XCTAssertEqual(DebuggerViewController.describePauseReason(.breakpoint(0x1234)), "Paused (breakpoint $1234)")
+        XCTAssertEqual(DebuggerViewController.describePauseReason(.breakpoint(0xABCD)), "Paused (breakpoint $ABCD)")
+    }
+    
     // MARK: Debug test helpers
     
     private func waitForDebugPause(_ recorder: DebugPauseRecorder, timeout: TimeInterval = 5.0) {
