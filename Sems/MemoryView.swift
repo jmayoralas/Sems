@@ -151,28 +151,34 @@ final class MemoryView: NSView {
         tableView.selectionHighlightStyle = .regular
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         
+        // Column widths leave room for the content plus the default 3pt
+        // intercell spacing and the cell insets: two 11pt monospaced digits
+        // (~13.2pt) need 22pt byte columns (22 - 3 - 2x1pt insets = 17pt),
+        // and the headers "Address"/"ASCII" must not truncate. Total 532pt
+        // fits the left panel (~570pt at the 900x600 minimum window, less
+        // the vertical scroller); the horizontal scroller is a fallback.
         let address = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(MemoryView.addressColumnID))
         address.title = "Address"
-        address.width = 46
-        address.minWidth = 46
-        address.maxWidth = 46
+        address.width = 60
+        address.minWidth = 60
+        address.maxWidth = 60
         address.resizingMask = []
         tableView.addTableColumn(address)
         
         for index in 0..<MemoryView.bytesPerRow {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(MemoryView.byteColumnIDPrefix + String(index)))
             column.title = ""
-            column.width = 19
-            column.minWidth = 19
-            column.maxWidth = 19
+            column.width = 22
+            column.minWidth = 22
+            column.maxWidth = 22
             column.resizingMask = []
             tableView.addTableColumn(column)
         }
         
         let ascii = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(MemoryView.asciiColumnID))
         ascii.title = "ASCII"
-        ascii.width = 114
-        ascii.minWidth = 80
+        ascii.width = 120
+        ascii.minWidth = 120
         ascii.resizingMask = .autoresizingMask
         tableView.addTableColumn(ascii)
         
@@ -492,6 +498,7 @@ extension MemoryView: NSTableViewDelegate {
         field.identifier = NSUserInterfaceItemIdentifier(MemoryView.byteFieldIdentifier)
         field.tag = address
         field.delegate = self
+        field.usesSingleLineMode = true
         if let bytes = currentBytes, address < bytes.count {
             field.stringValue = MemoryView.hex2(bytes[address])
         } else {
@@ -501,8 +508,10 @@ extension MemoryView: NSTableViewDelegate {
         cell.addSubview(field)
         field.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+            // Narrow insets: the byte columns are tight (two monospaced
+            // digits must fit even after the table's intercell spacing).
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 1),
+            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -1),
             field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         
