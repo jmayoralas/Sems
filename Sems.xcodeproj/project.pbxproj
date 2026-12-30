@@ -47,6 +47,7 @@
 		1DC220CD21D3A3EF00CEDD28 /* Timings48k.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */; };
 		1D3E90012F0000010000DB01 /* DebuggerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D3E90022F0000010000DB02 /* DebuggerSession.swift */; };
 		1D3E90032F0000020000DB03 /* DisassemblyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D3E90042F0000020000DB04 /* DisassemblyView.swift */; };
+		1D3E90052F0000030000DB05 /* MemoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D3E90062F0000030000DB06 /* MemoryView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -103,6 +104,7 @@
 		1DC220CC21D3A3EF00CEDD28 /* Timings48k.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timings48k.swift; sourceTree = "<group>"; };
 		1D3E90022F0000010000DB02 /* DebuggerSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DebuggerSession.swift; sourceTree = "<group>"; };
 		1D3E90042F0000020000DB04 /* DisassemblyView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DisassemblyView.swift; sourceTree = "<group>"; };
+		1D3E90062F0000030000DB06 /* MemoryView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MemoryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -160,6 +162,7 @@
 				1D1A1F192128251E00749F80 /* VirtualMachine.swift */,
 				1D3E90022F0000010000DB02 /* DebuggerSession.swift */,
 				1D3E90042F0000020000DB04 /* DisassemblyView.swift */,
+				1D3E90062F0000030000DB06 /* MemoryView.swift */,
 				1D1A1F182128251E00749F80 /* VmScreen.swift */,
 				1D1A1F08212823C900749F80 /* AppDelegate.swift */,
 				1D1A1F0A212823C900749F80 /* ViewController.swift */,
@@ -373,6 +376,7 @@
 				1D1A1F1F2128251E00749F80 /* VirtualMachine.swift in Sources */,
 				1D3E90012F0000010000DB01 /* DebuggerSession.swift in Sources */,
 				1D3E90032F0000020000DB03 /* DisassemblyView.swift in Sources */,
+				1D3E90052F0000030000DB05 /* MemoryView.swift in Sources */,
 				1D1A1F562128264600749F80 /* BusComponentBase.swift in Sources */,
 				1D5CAA40212B08FA002DB452 /* DebuggerViewController.swift in Sources */,
 			);

@@ -733,6 +733,42 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(DisassemblyView.formatAddress(0xFFFF), "$FFFF")
     }
     
+    func testMemoryViewHelpers() {
+        // Byte formatting
+        XCTAssertEqual(MemoryView.hex2(0x00), "00")
+        XCTAssertEqual(MemoryView.hex2(0x0F), "0F")
+        XCTAssertEqual(MemoryView.hex2(0xAB), "AB")
+        XCTAssertEqual(MemoryView.hex2(0xFF), "FF")
+        
+        // Byte parsing
+        XCTAssertEqual(MemoryView.parseByteValue("0"), 0x00)
+        XCTAssertEqual(MemoryView.parseByteValue("f"), 0x0F)
+        XCTAssertEqual(MemoryView.parseByteValue("AB"), 0xAB)
+        XCTAssertEqual(MemoryView.parseByteValue(" ff "), 0xFF)
+        XCTAssertNil(MemoryView.parseByteValue(""))
+        XCTAssertNil(MemoryView.parseByteValue("123"))
+        XCTAssertNil(MemoryView.parseByteValue("gh"))
+        XCTAssertNil(MemoryView.parseByteValue("0x1F"))
+        
+        // Row geometry (16 bytes per row, 4096 rows)
+        XCTAssertEqual(MemoryView.rowIndex(for: 0x0000), 0)
+        XCTAssertEqual(MemoryView.rowIndex(for: 0x000F), 0)
+        XCTAssertEqual(MemoryView.rowIndex(for: 0x0010), 1)
+        XCTAssertEqual(MemoryView.rowIndex(for: 0xFFFF), 4095)
+        XCTAssertEqual(MemoryView.rowBaseAddress(0), 0)
+        XCTAssertEqual(MemoryView.rowBaseAddress(4095), 0xFFF0)
+        
+        // ASCII rendering: printable 0x20...0x7E, everything else '.'
+        XCTAssertEqual(MemoryView.asciiString(for: [0x41, 0x42, 0x00, 0x7F, 0x20, 0x7E]), "AB.. ~")
+        XCTAssertEqual(MemoryView.asciiString(for: []), "")
+        
+        // Change diff (highlight of bytes changed by the last refresh)
+        XCTAssertEqual(MemoryView.changedIndices(previous: [1, 2, 3], current: [1, 2, 3]), [])
+        XCTAssertEqual(MemoryView.changedIndices(previous: [1, 2, 3, 4], current: [1, 9, 3, 4]), [1])
+        XCTAssertEqual(MemoryView.changedIndices(previous: [1], current: [1, 2, 3]), [])
+        XCTAssertEqual(MemoryView.changedIndices(previous: [], current: []), [])
+    }
+    
     func testDebuggerSessionBreakpoints() {
         ula.toggleAudio()
         

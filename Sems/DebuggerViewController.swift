@@ -2,11 +2,10 @@
 //  DebuggerViewController.swift
 //  Sems
 //
-//  Debugger UI (phases 4-5): programmatic Auto Layout view controller driven
+//  Debugger UI (phases 4-6): programmatic Auto Layout view controller driven
 //  by a DebuggerSession. Shows execution controls, a status bar, the
-//  synchronized disassembly table (phase 5), a register / status panel with
-//  editing, and a placeholder container reserved for the memory viewer
-//  (phase 6).
+//  synchronized disassembly table (phase 5), the 64 KB memory viewer/editor
+//  (phase 6), and a register / status panel with editing.
 //
 
 import Cocoa
@@ -39,9 +38,9 @@ class DebuggerViewController: NSViewController {
     private var statusValueLabels = [String: NSTextField]()
     private var flagLabels = [String: NSTextField]()
     
-    // Disassembly table (phase 5) and placeholder for the memory viewer (phase 6)
+    // Disassembly table (phase 5) and memory viewer/editor (phase 6)
     private var disassemblyView: DisassemblyView!
-    private var memoryPlaceholder: NSView!
+    private var memoryView: MemoryView!
     
     // Editing state
     private weak var editingField: NSTextField?
@@ -175,7 +174,7 @@ class DebuggerViewController: NSViewController {
         area.orientation = .horizontal
         area.spacing = 10
         
-        // Left: disassembly table (phase 5) + memory viewer placeholder (phase 6)
+        // Left: disassembly table (phase 5) + memory viewer/editor (phase 6)
         let leftStack = NSStackView()
         leftStack.orientation = .vertical
         leftStack.spacing = 10
@@ -183,9 +182,12 @@ class DebuggerViewController: NSViewController {
         
         disassemblyView = DisassemblyView()
         wireDisassemblyView()
-        memoryPlaceholder = makePlaceholder(title: "Memory (phase 6)")
+        memoryView = MemoryView(session: session)
+        memoryView.onInvalidAddress = { [weak self] _ in
+            self?.showAddressError()
+        }
         leftStack.addArrangedSubview(disassemblyView)
-        leftStack.addArrangedSubview(memoryPlaceholder)
+        leftStack.addArrangedSubview(memoryView)
         
         area.addArrangedSubview(leftStack)
         leftStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -217,27 +219,6 @@ class DebuggerViewController: NSViewController {
         disassemblyView.onInvalidAddress = { [weak self] _ in
             self?.showAddressError()
         }
-    }
-    
-    private func makePlaceholder(title: String) -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.4).cgColor
-        container.layer?.cornerRadius = 6
-        
-        let label = NSTextField(labelWithString: title)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.textColor = .secondaryLabelColor
-        label.font = NSFont.systemFont(ofSize: 13)
-        container.addSubview(label)
-        
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-        ])
-        
-        return container
     }
     
     private func makeRegisterPanel() -> NSView {
@@ -400,6 +381,10 @@ class DebuggerViewController: NSViewController {
         // Disassembly window: reload the rows and reflect the follow-PC state
         disassemblyView.reload(session.disassemblyRows, pc: session.cpuState?.pc, followsPC: session.followsPC)
         disassemblyView.updateFollowPCState(session.followsPC)
+        
+        // Memory viewer: snapshot + diff while paused, keep the last snapshot
+        // while running (MemoryView reads the session itself).
+        memoryView.reload()
         
         guard let state = session.cpuState else {
             pcLabel.stringValue = "PC: --"
