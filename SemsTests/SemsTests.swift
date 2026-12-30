@@ -378,4 +378,233 @@ class SemsTests: XCTestCase {
         XCTAssertEqual(instructions[1].toString(), "djnz $8006")
         XCTAssertEqual(instructions[2].toString(), "jr z $8009")
     }
+    
+    // MARK: Debug control tests
+    
+    func testDebugPauseAndResume() {
+        // disable audio pacing so the run loop advances freely
+        ula.toggleAudio()
+        
+        // infinite loop at 0x8000: jr $-2
+        write(data: [0x18, 0xFE], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let recorder = DebugPauseRecorder()
+        vm.debugDelegate = recorder
+        
+        vm.run()
+        vm.requestPause()
+        waitForDebugPause(recorder)
+        
+        // paused on user request
+        XCTAssertEqual(recorder.lastReason, .user)
+        XCTAssertTrue(vm.isPaused)
+        
+        // while paused the CPU does not advance
+        let cycles = vm.debugFrameTCycles()
+        let pc = vm.debugCpuState().pc
+        Thread.sleep(forTimeInterval: 0.05)
+        XCTAssertEqual(vm.debugFrameTCycles(), cycles)
+        XCTAssertEqual(vm.debugCpuState().pc, pc)
+        
+        // a repeated requestPause while paused does not duplicate notifications
+        vm.requestPause()
+        pumpMainQueue()
+        XCTAssertEqual(recorder.pauseCount, 1)
+        
+        // resume: the CPU advances again
+        vm.resume()
+        XCTAssertTrue(waitFor({ vm.debugFrameTCycles() > cycles }))
+        
+        // leave the VM paused at the end (the run thread stays blocked)
+        vm.requestPause()
+        waitForDebugPause(recorder)
+        XCTAssertEqual(recorder.pauseCount, 2)
+    }
+    
+    func testDebugResumeAndStepWhileRunningAreNoOps() {
+        ula.toggleAudio()
+        
+        write(data: [0x18, 0xFE], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let recorder = DebugPauseRecorder()
+        vm.debugDelegate = recorder
+        
+        // the VM runs freely: no breakpoints, no pause request
+        vm.run()
+        vm.resume()
+        vm.stepOneInstruction()
+        pumpMainQueue()
+        
+        XCTAssertFalse(vm.isPaused)
+        XCTAssertEqual(recorder.pauseCount, 0)
+        
+        // leave the VM paused at the end
+        vm.requestPause()
+        waitForDebugPause(recorder)
+    }
+    
+    func testDebugStepOneInstruction() {
+        ula.toggleAudio()
+        
+        // ld bc,$1234 at 0x8000 (10 T-states, no contention)
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        cpu.org(0x8000)
+        
+        let recorder = DebugPauseRecorder()
+        vm.debugDelegate = recorder
+        
+        // pause before the first instruction: deterministic PC
+        vm.requestPause()
+        vm.run()
+        waitForDebugPause(recorder)
+        
+        XCTAssertEqual(recorder.lastReason, .user)
+        XCTAssertEqual(vm.debugCpuState().pc, 0x8000)
+        XCTAssertEqual(vm.debugFrameTCycles(), 0)
+        
+        // one step executes exactly one instruction and pauses again
+        vm.stepOneInstruction()
+        waitForDebugPause(recorder)
+        
+        XCTAssertEqual(recorder.lastReason, .step)
+        let state = vm.debugCpuState()
+        XCTAssertEqual(state.pc, 0x8003)
+        XCTAssertEqual(state.bc, 0x1234)
+        XCTAssertEqual(vm.debugFrameTCycles(), 10)
+        
+        // the VM is left paused at the end
+    }
+    
+    func testDebugBreakpointPauseAndStepOver() {
+        ula.toggleAudio()
+        
+        // 0x8000: ld bc,$1234 ; 0x8003: ld bc,$2000 ; 0x8006: jr $-2 (loop)
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        write(data: [0x01, 0x00, 0x20], atAddress: 0x8003, inBus: bus)
+        write(data: [0x18, 0xFE], atAddress: 0x8006, inBus: bus)
+        cpu.org(0x8000)
+        
+        let recorder = DebugPauseRecorder()
+        vm.debugDelegate = recorder
+        
+        vm.setBreakpoint(at: 0x8003)
+        vm.run()
+        waitForDebugPause(recorder)
+        
+        // paused before executing the instruction at the breakpoint address
+        XCTAssertEqual(recorder.lastReason, .breakpoint(0x8003))
+        let state = vm.debugCpuState()
+        XCTAssertEqual(state.pc, 0x8003)
+        XCTAssertEqual(state.bc, 0x1234)
+        
+        // stepping over the breakpoint executes the instruction once, without
+        // re-triggering the breakpoint at the same PC, and pauses with .step
+        vm.stepOneInstruction()
+        waitForDebugPause(recorder)
+        
+        XCTAssertEqual(recorder.lastReason, .step)
+        let stepped = vm.debugCpuState()
+        XCTAssertEqual(stepped.pc, 0x8006)
+        XCTAssertEqual(stepped.bc, 0x2000)
+        
+        // resume: the loop at 0x8006 runs (no immediate breakpoint re-trigger)
+        vm.resume()
+        let cycles = vm.debugFrameTCycles()
+        XCTAssertTrue(waitFor({ vm.debugFrameTCycles() > cycles }))
+        
+        // leave the VM paused at the end
+        vm.requestPause()
+        waitForDebugPause(recorder)
+    }
+    
+    func testDebugRemoveBreakpointThenResumeContinues() {
+        ula.toggleAudio()
+        
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        write(data: [0x01, 0x00, 0x20], atAddress: 0x8003, inBus: bus)
+        write(data: [0x18, 0xFE], atAddress: 0x8006, inBus: bus)
+        cpu.org(0x8000)
+        
+        let recorder = DebugPauseRecorder()
+        vm.debugDelegate = recorder
+        
+        vm.setBreakpoint(at: 0x8003)
+        vm.run()
+        waitForDebugPause(recorder)
+        XCTAssertEqual(recorder.lastReason, .breakpoint(0x8003))
+        
+        // removing the breakpoint lets resume() continue past it
+        vm.removeBreakpoint(at: 0x8003)
+        vm.resume()
+        
+        let cycles = vm.debugFrameTCycles()
+        XCTAssertTrue(waitFor({ vm.debugFrameTCycles() > cycles }))
+        
+        vm.requestPause()
+        waitForDebugPause(recorder)
+        
+        // the instruction at 0x8003 executed (BC = $2000) while paused-safe
+        XCTAssertEqual(vm.debugCpuState().bc, 0x2000)
+    }
+    
+    func testDebugBreakpointManagement() {
+        XCTAssertTrue(vm.toggleBreakpoint(at: 0x8003))
+        XCTAssertEqual(vm.breakpoints(), [0x8003])
+        XCTAssertFalse(vm.toggleBreakpoint(at: 0x8003))
+        XCTAssertEqual(vm.breakpoints(), Set<UInt16>())
+        
+        vm.setBreakpoint(at: 0x8000)
+        vm.setBreakpoint(at: 0x8003)
+        XCTAssertEqual(vm.breakpoints(), [0x8000, 0x8003])
+        
+        vm.removeBreakpoint(at: 0x8000)
+        XCTAssertEqual(vm.breakpoints(), [0x8003])
+        
+        vm.clearBreakpoints()
+        XCTAssertEqual(vm.breakpoints(), Set<UInt16>())
+    }
+    
+    // MARK: Debug test helpers
+    
+    private func waitForDebugPause(_ recorder: DebugPauseRecorder, timeout: TimeInterval = 5.0) {
+        let exp = expectation(description: "debug pause")
+        recorder.pauseExpectation = exp
+        wait(for: [exp], timeout: timeout)
+    }
+    
+    private func waitFor(_ condition: () -> Bool, timeout: TimeInterval = 5.0) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            guard Date() < deadline else {
+                return false
+            }
+            pumpMainQueue()
+        }
+        return true
+    }
+    
+    // pumps the main run loop so main-queue callbacks (debug delegate
+    // notifications) are delivered
+    private func pumpMainQueue() {
+        let exp = expectation(description: "pump")
+        DispatchQueue.main.async {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+    }
+}
+
+// records debug pause notifications (delivered on the main queue)
+private final class DebugPauseRecorder: VirtualMachineDebugDelegate {
+    private(set) var lastReason: DebugPauseReason?
+    private(set) var pauseCount = 0
+    var pauseExpectation: XCTestExpectation?
+    
+    func virtualMachineDidPause(reason: DebugPauseReason) {
+        lastReason = reason
+        pauseCount += 1
+        pauseExpectation?.fulfill()
+    }
 }
