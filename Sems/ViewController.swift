@@ -366,6 +366,11 @@ class ViewController: NSViewController, VirtualMachineStatus, NSMenuItemValidati
         )
         window.title = "Sems Debugger"
         window.contentViewController = debuggerViewController
+        // Assigning the contentViewController makes AppKit resize the window
+        // to the view controller's fitting size, which collapses here (the
+        // scroll views have no intrinsic height); force the intended initial
+        // content size afterwards.
+        window.setContentSize(NSSize(width: 1000, height: 700))
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentMinSize = NSSize(width: 900, height: 600)

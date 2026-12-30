@@ -72,7 +72,10 @@ class DebuggerViewController: NSViewController {
         // The root view keeps its default autoresizing behaviour: as the
         // contentViewController of the window, AppKit drives its frame. The
         // subviews use Auto Layout (rootStack is pinned to the root view).
-        let rootView = NSView()
+        // The initial frame matches the window's intended content size, so
+        // any frame-based sizing when assigned as the contentViewController
+        // starts from the right dimensions.
+        let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
         
         let rootStack = NSStackView()
         rootStack.orientation = .vertical
@@ -186,6 +189,14 @@ class DebuggerViewController: NSViewController {
         memoryView.onInvalidAddress = { [weak self] _ in
             self?.showAddressError()
         }
+        
+        // Reasonable minimum heights so the left column neither collapses
+        // when the window is sized to the content (the scroll views have no
+        // intrinsic height) nor at the minimum window size (900x600 leaves
+        // ~500pt for the main area, enough for 2 x 200 + spacing).
+        disassemblyView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        memoryView.heightAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+        
         leftStack.addArrangedSubview(disassemblyView)
         leftStack.addArrangedSubview(memoryView)
         
