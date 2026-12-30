@@ -20,14 +20,23 @@ class Disassembler {
     
     var opcode_tables : [OpcodeTable]!
     var id_opcode_table : Int
-    let data : Bus16
+    private let memoryReader: (UInt16) -> UInt8
     var pc: UInt16 = 0x0000
     var xx_reg = "ix"
     
     var current_instruction = Instruction()
     
-    init(dataBus: Bus16) {
-        self.data = dataBus
+    // raw bytes of the instruction being disassembled, recorded from the
+    // memory reads performed in ascending address order
+    private var instructionBytes = [UInt8]()
+    private var nextInstructionByteAddress: UInt16 = 0
+    
+    // Designated initializer: opcode bytes are fetched through `memoryReader`,
+    // so the disassembler does not depend on the emulation bus (and its
+    // contention effects). Use a side-effect free reader (e.g.
+    // Bus16.debugRead) when disassembling while the emulation is paused.
+    init(memoryReader: @escaping (UInt16) -> UInt8) {
+        self.memoryReader = memoryReader
         
         id_opcode_table = table_NONE
         
@@ -48,6 +57,11 @@ class Disassembler {
         initOpcodeTableED(&opcode_tables[table_ED])
     }
     
+    convenience init(dataBus: Bus16) {
+        // debugRead: side-effect free memory access (no clock contention)
+        self.init(memoryReader: dataBus.debugRead)
+    }
+    
     func org(_ pc: UInt16) {
         self.pc = pc
     }
@@ -55,16 +69,34 @@ class Disassembler {
     
     // gets next opcode from PC and executes it
     func next() -> Instruction {
-        self.current_instruction.clearBytes()
-        self.current_instruction.clearParams()
+        let instruction = Instruction()
+        instruction.address = pc
+        self.current_instruction = instruction
         
-        self.current_instruction.address = pc
-
+        instructionBytes.removeAll()
+        nextInstructionByteAddress = pc
+        
         repeat {
             self.processInstruction()
         } while id_opcode_table != table_NONE
         
-        return current_instruction
+        instruction.setRawBytes(instructionBytes)
+        
+        return instruction
+    }
+    
+    // disassembles `count` consecutive instructions starting at `address`
+    func disassemble(from address: UInt16, count: Int) -> [Instruction] {
+        org(address)
+        
+        var instructions = [Instruction]()
+        instructions.reserveCapacity(max(0, count))
+        
+        for _ in 0..<max(0, count) {
+            instructions.append(next())
+        }
+        
+        return instructions
     }
     
     func processInstruction() {
@@ -74,7 +106,36 @@ class Disassembler {
         self.opcode_tables[id_opcode_table][Int(current_instruction.opcode)]()
     }
     
+    // Absolute destination of a relative jump. `basePC` is the address right
+    // after the displacement byte; the displacement is a signed offset that
+    // wraps around the 16 bit address space.
+    func relativeJumpTarget(_ displacement: UInt8, afterPC basePC: UInt16) -> UInt16 {
+        return basePC &+ UInt16(truncatingIfNeeded: Int8(bitPattern: displacement))
+    }
+    
+    // Adds a relative jump instruction (djnz/jr and the conditional jr
+    // variants): reads the displacement, records it as the parameter, sets
+    // the caption and computes the absolute jump target from the PC after
+    // the operand.
+    func addRelativeJump(caption: String) {
+        let displacement = dataRead(pc)
+        self.current_instruction.addParam(param: displacement)
+        self.current_instruction.caption = caption
+        pc = pc &+ 1
+        self.current_instruction.setRelativeJumpTarget(relativeJumpTarget(displacement, afterPC: pc))
+    }
+    
     func dataRead(_ pc: UInt16) -> UInt8 {
-        return data.read(pc)
+        let value = memoryReader(pc)
+        
+        // record only bytes fetched in ascending address order: re-reads of
+        // already fetched bytes (e.g. the displacement of a DDCB instruction)
+        // are not part of the raw instruction byte stream
+        if pc == nextInstructionByteAddress {
+            instructionBytes.append(value)
+            nextInstructionByteAddress = pc &+ 1
+        }
+        
+        return value
     }
 }

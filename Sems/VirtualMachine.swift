@@ -202,6 +202,24 @@ class VirtualMachine: CpuNotifyInternalOperation
         return bus.dumpFromAddress(fromAddress, count: toAddress - fromAddress + 1)
     }
     
+    // MARK: Debug memory access
+    
+    // Debug memory access. Only valid while the emulation is paused: they
+    // read and write memory without any effect on the clock (no contention)
+    // nor on the ULA/audio delegates, so inspecting memory never alters
+    // timing.
+    public func debugReadMemory(_ address: UInt16) -> UInt8 {
+        return bus.debugRead(address)
+    }
+    
+    public func debugWriteMemory(_ address: UInt16, value: UInt8) {
+        bus.debugWrite(address, value: value)
+    }
+    
+    public func debugReadMemoryBlock(from address: UInt16, count: Int) -> [UInt8] {
+        return bus.debugReadBlock(from: address, count: count)
+    }
+    
     public func toggleWarp() {
         self.ula.toggleAudio()
     }

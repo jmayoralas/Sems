@@ -241,4 +241,141 @@ class SemsTests: XCTestCase {
         let inst = disasm.next()
         XCTAssertEqual(inst.toString(), "cp (iy+$FE)")
     }
+    
+    // MARK: Debug memory access tests
+    
+    func testDebugMemoryAccessDoesNotAlterClock() {
+        // contention zone: normal bus access would apply contention here
+        clock.frameTCycles = 20000
+        clock.cycles = 0
+        
+        // ULA memory: real read/write without clock effects (the normal
+        // bus.read would apply contention here, so it is not used)
+        bus.debugWrite(0x4000, value: 0xA5)
+        XCTAssertEqual(bus.debugRead(0x4000), 0xA5)
+        
+        // RAM: real read/write without clock effects
+        bus.debugWrite(0x8000, value: 0x5A)
+        XCTAssertEqual(bus.debugRead(0x8000), 0x5A)
+        XCTAssertEqual(bus.read(0x8000), 0x5A)
+        
+        // ROM: reads direct, writes ignored
+        let romByte = bus.debugRead(0x0000)
+        bus.debugWrite(0x0000, value: romByte ^ 0xFF)
+        XCTAssertEqual(bus.debugRead(0x0000), romByte)
+        XCTAssertEqual(bus.read(0x0000), romByte)
+        
+        XCTAssertEqual(clock.frameTCycles, 20000)
+        XCTAssertEqual(clock.cycles, 0)
+    }
+    
+    func testDebugReadBlock() {
+        bus.debugWrite(0x8000, value: 0x11)
+        bus.debugWrite(0x8001, value: 0x22)
+        XCTAssertEqual(bus.debugReadBlock(from: 0x8000, count: 2), [0x11, 0x22])
+        
+        // empty block
+        XCTAssertEqual(bus.debugReadBlock(from: 0x8000, count: 0), [UInt8]())
+        
+        // address wraps around the end of the address space
+        bus.debugWrite(0xFFFE, value: 0x33)
+        bus.debugWrite(0xFFFF, value: 0x44)
+        let wrapped = bus.debugReadBlock(from: 0xFFFE, count: 4)
+        XCTAssertEqual(wrapped.count, 4)
+        XCTAssertEqual(wrapped[0], 0x33)
+        XCTAssertEqual(wrapped[1], 0x44)
+        XCTAssertEqual(wrapped[2], bus.read(0x0000))
+        XCTAssertEqual(wrapped[3], bus.read(0x0001))
+        
+        // the whole 64 KB space can be read
+        XCTAssertEqual(bus.debugReadBlock(from: 0x0000, count: 0x10000).count, 0x10000)
+    }
+    
+    func testVirtualMachineDebugMemory() {
+        clock.frameTCycles = 20000
+        
+        vm.debugWriteMemory(0x4000, value: 0xC3)
+        XCTAssertEqual(vm.debugReadMemory(0x4000), 0xC3)
+        XCTAssertEqual(clock.frameTCycles, 20000)
+        
+        vm.debugWriteMemory(0x9000, value: 0x7B)
+        XCTAssertEqual(vm.debugReadMemory(0x9000), 0x7B)
+        XCTAssertEqual(clock.frameTCycles, 20000)
+        
+        let block = vm.debugReadMemoryBlock(from: 0x9000, count: 3)
+        XCTAssertEqual(block, [0x7B, 0x00, 0x00])
+        XCTAssertEqual(clock.frameTCycles, 20000)
+    }
+    
+    // MARK: Disassembler tests
+    
+    func testDisassemblerDoesNotAlterClock() {
+        // contiguous code in the contended ULA memory zone
+        write(data: [0x01, 0x34, 0x12, 0x18, 0xFD], atAddress: 0x4000, inBus: bus)
+        
+        clock.frameTCycles = 20000
+        clock.cycles = 0
+        
+        let disasm = Disassembler(dataBus: bus)
+        let instructions = disasm.disassemble(from: 0x4000, count: 2)
+        
+        XCTAssertEqual(instructions.count, 2)
+        XCTAssertEqual(clock.frameTCycles, 20000)
+        XCTAssertEqual(clock.cycles, 0)
+    }
+    
+    func testDisassembleFromCount() {
+        // ld bc,$1234 ; ex af,af'
+        write(data: [0x01, 0x34, 0x12, 0x08, 0xD9], atAddress: 0x8000, inBus: bus)
+        
+        let disasm = Disassembler(dataBus: bus)
+        let instructions = disasm.disassemble(from: 0x8000, count: 2)
+        
+        XCTAssertEqual(instructions.count, 2)
+        XCTAssertEqual(instructions[0].address, 0x8000)
+        XCTAssertEqual(instructions[0].toString(), "ld bc,$1234")
+        XCTAssertEqual(instructions[1].address, 0x8003)
+        XCTAssertEqual(instructions[1].toString(), "ex af,af'")
+    }
+    
+    func testInstructionDumpOnlyRawBytes() {
+        write(data: [0x01, 0x34, 0x12], atAddress: 0x8000, inBus: bus)
+        
+        let disasm = Disassembler(dataBus: bus)
+        disasm.org(0x8000)
+        let inst = disasm.next()
+        
+        XCTAssertEqual(inst.dump(), "01 34 12")
+        XCTAssertEqual(inst.toString(), "ld bc,$1234")
+    }
+    
+    func testInstructionDumpDoesNotRepeatBytes() {
+        // DDCB: the displacement is read twice by the disassembler, but it
+        // must appear only once in the raw bytes; RST is a single byte
+        // instruction (its operand is synthesized, not fetched)
+        write(data: [0xDD, 0xCB, 0xFE, 0x00], atAddress: 0x8000, inBus: bus)
+        write(data: [0xC7], atAddress: 0x8004, inBus: bus)
+        
+        let disasm = Disassembler(dataBus: bus)
+        let instructions = disasm.disassemble(from: 0x8000, count: 2)
+        
+        XCTAssertEqual(instructions[0].dump(), "DD CB FE 00")
+        XCTAssertEqual(instructions[1].dump(), "C7")
+    }
+    
+    func testRelativeJumpDestinations() {
+        // jr $-3 at $8000 (base $8002) -> $7FFF
+        // djnz $+2 at $8002 (base $8004) -> $8006
+        // jr z, $+3 at $8004 (base $8006) -> $8009
+        write(data: [0x18, 0xFD], atAddress: 0x8000, inBus: bus)
+        write(data: [0x10, 0x02], atAddress: 0x8002, inBus: bus)
+        write(data: [0x28, 0x03], atAddress: 0x8004, inBus: bus)
+        
+        let disasm = Disassembler(dataBus: bus)
+        let instructions = disasm.disassemble(from: 0x8000, count: 3)
+        
+        XCTAssertEqual(instructions[0].toString(), "jr $7FFF")
+        XCTAssertEqual(instructions[1].toString(), "djnz $8006")
+        XCTAssertEqual(instructions[2].toString(), "jr z $8009")
+    }
 }
