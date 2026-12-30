@@ -167,7 +167,10 @@ final class MemoryView: NSView {
         
         for index in 0..<MemoryView.bytesPerRow {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(MemoryView.byteColumnIDPrefix + String(index)))
-            column.title = ""
+            // Byte offset within the row: 00, 01, ... 0F (16 bytes per row).
+            // Measured: two 11pt header characters (~14pt worst case "00")
+            // fit the 22pt column (titleRect spans the full column width).
+            column.title = String(format: "%02X", index)
             column.width = 22
             column.minWidth = 22
             column.maxWidth = 22
