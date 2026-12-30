@@ -68,9 +68,7 @@ extension Disassembler {
             self.current_instruction.caption = "rrca"
         }
         opcodes[0x10] = { // DJNZ N
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.current_instruction.caption = "djnz %@"
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "djnz %@")
         }
         opcodes[0x11] = { // LD DE,&0000
             self.current_instruction.addParam(param: self.dataRead(self.pc))
@@ -100,9 +98,7 @@ extension Disassembler {
             self.current_instruction.caption = "rla"
         }
         opcodes[0x18] = { // JR &00
-            self.current_instruction.caption = "jr %@"
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "jr %@")
         }
         opcodes[0x19] = { // ADD HL,DE
             self.current_instruction.caption = "add hl,de"
@@ -128,9 +124,7 @@ extension Disassembler {
             self.current_instruction.caption = "rra"
         }
         opcodes[0x20] = { // JR NZ &00
-            self.current_instruction.caption = "jr nz %@"
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "jr nz %@")
         }
         opcodes[0x21] = { // LD HL,&0000
             self.current_instruction.caption = "ld hl,%@"
@@ -162,9 +156,7 @@ extension Disassembler {
             self.current_instruction.caption = "daa"
         }
         opcodes[0x28] = { // JR Z &00
-            self.current_instruction.caption = "jr z %@"
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "jr z %@")
         }
         opcodes[0x29] = { // ADD HL,HL
             self.current_instruction.caption = "add hl,hl"
@@ -193,9 +185,7 @@ extension Disassembler {
             self.current_instruction.caption = "cpl"
         }
         opcodes[0x30] = { // JR NC &00
-            self.current_instruction.caption = "jr nc %@"
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "jr nc %@")
         }
         opcodes[0x31] = { // LD SP,&0000
             self.current_instruction.caption = "ld sp,%@"
@@ -227,9 +217,7 @@ extension Disassembler {
             self.current_instruction.caption = "scf"
         }
         opcodes[0x38] = { // JR C &00
-            self.current_instruction.caption = "jr c %@"
-            self.current_instruction.addParam(param: self.dataRead(self.pc))
-            self.pc = self.pc &+ 1
+            self.addRelativeJump(caption: "jr c %@")
         }
         opcodes[0x39] = { // ADD HL,SP
             self.current_instruction.caption = "add hl,sp"
